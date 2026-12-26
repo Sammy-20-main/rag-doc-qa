@@ -1,6 +1,8 @@
 """FastAPI backend wrapping the reusable Milestone 1 RAG modules."""
 
 from contextlib import asynccontextmanager
+import threading
+import time
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -32,10 +34,30 @@ from security import (
 )
 
 
+_warmup_done = threading.Event()
+
+
+def _warmup_embedder() -> None:
+    """Load the embedding model and run one dummy inference off the main startup path."""
+    t0 = time.perf_counter()
+    try:
+        embedder = get_embedder()
+        if embedder is not None:
+            embedder.encode(["warmup"], show_progress_bar=False)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        logger.info("Embedder warm-up completed in %.1f ms", elapsed_ms)
+    except Exception as exc:
+        logger.warning("Embedder warm-up failed type=%s", type(exc).__name__)
+    finally:
+        _warmup_done.set()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Pre-load SentenceTransformer once at startup instead of on first request."""
-    get_embedder()
+    """Warm the embedder in a background thread so /status responds immediately."""
+    _warmup_done.clear()
+    thread = threading.Thread(target=_warmup_embedder, name="embedder-warmup", daemon=True)
+    thread.start()
     yield
 
 
