@@ -35,7 +35,9 @@ def test_repo_deployment_urls_agree():
     urls = _extract_urls(ROOT)
     assert urls["csp_connect_src"] == urls["wt_api"]
     assert urls["render_allowed_origin"] == urls["wt_pages"]
-    assert urls["wt_api"] == f"https://{urls['render_name']}.onrender.com"
+    # Render may append a unique 4-char suffix to the assigned subdomain while
+    # keeping the Blueprint service name unchanged (so Blueprint sync doesn't recreate it).
+    assert re.fullmatch(rf"https://{re.escape(urls['render_name'])}(-[a-z0-9]+)?\.onrender\.com", urls["wt_api"])
 
 
 def test_set_urls_updates_all_files_consistently(tmp_path):

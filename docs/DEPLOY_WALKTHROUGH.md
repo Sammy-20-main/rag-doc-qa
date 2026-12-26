@@ -2,7 +2,7 @@
 
 > **Status:** Nothing is deployed and no accounts have been created yet.  
 > **Predicted URLs** (based on the names in [render.yaml](../render.yaml) — verify exact assigned URLs after creation):
-> - Backend (Render): `https://rag-doc-qa-api.onrender.com`
+> - Backend (Render): `https://rag-doc-qa-api-9cbp.onrender.com`
 > - Frontend (Cloudflare Pages): `https://rag-doc-qa.pages.dev`
 >
 > **Deploy order:** **1) Render backend → 2) Cloudflare Pages frontend → 3) Update `ALLOWED_ORIGINS` on Render & redeploy → 4) Proxy-hop check → 5) Live smoke test.**
@@ -37,7 +37,7 @@
 4. **[YOU DO THIS]** **Secrets (`sync: false`):**
    - `GROQ_API_KEY` (**SECRET** — paste directly in the Render dashboard from `console.groq.com/keys`).
    - `ADMIN_API_KEY` (**OPTIONAL SECRET** — leave blank for public demo; set only temporarily during Step 5 proxy check).
-5. **[YOU DO THIS]** Click **Apply / Create Blueprint**. Wait for the first Docker build to finish and copy the assigned service URL (e.g. `https://rag-doc-qa-api.onrender.com`).
+5. **[YOU DO THIS]** Click **Apply / Create Blueprint**. Wait for the first Docker build to finish and copy the assigned service URL (Render assigned `https://rag-doc-qa-api-9cbp.onrender.com` while keeping Blueprint service name `rag-doc-qa-api`).
 6. **[IF A NAME IS ALREADY TAKEN]** If `rag-doc-qa-api` on Render or `rag-doc-qa` on Cloudflare Pages is already taken, pick any unique names and run:
    ```powershell
    .\venv\Scripts\python.exe scripts/set_urls.py https://<your-api>.onrender.com https://<your-pages>.pages.dev
@@ -60,7 +60,7 @@
    - `NODE_VERSION` = **`22`** (matches local Node `v22.16.0`)
    - `VITE_API_URL` = **`https://<your-exact-render-url>`** (no trailing slash; **not a secret**)
 5. **[YOU DO THIS]** Click **Save and Deploy**. Copy the assigned `https://<project>.pages.dev` URL.
-6. **[AGENT DOES THIS — if your assigned URL differs from `https://rag-doc-qa-api.onrender.com`]** Run `scripts/set_urls.py` to update `render.yaml`, `frontend/public/_headers` (`connect-src`), and this walkthrough, then commit and push.
+6. **[AGENT DOES THIS — if your assigned URL differs from `https://rag-doc-qa-api-9cbp.onrender.com`]** Run `scripts/set_urls.py` to update `render.yaml`, `frontend/public/_headers` (`connect-src`), and this walkthrough, then commit and push.
 
 ---
 
