@@ -10,16 +10,18 @@
 
 Measured on Windows 11 + Python `3.13.13` (`venv/`) with real `all-MiniLM-L6-v2` embeddings and ChromaDB retrieval (zero real Groq calls):
 
-| Metric | Current PyTorch (`sentence-transformers`) | ONNX Candidate (`ONNXMiniLM_L6_V2`, no `torch`) | Notes |
+| Metric | Current PyTorch (`EMBEDDING_BACKEND=torch`) | ONNX (`EMBEDDING_BACKEND=onnx`, no `torch`) | Notes |
 | --- | --- | --- | --- |
-| Cold start | **`17.22 s`** (full FastAPI + Uvicorn + model) | **`0.58 s`** (model + Chroma only; FastAPI adds ~1–2 s) | HF Hub cached locally (`HF_HUB_OFFLINE=1`) |
+| Cold start | **`17.22 s`** (full FastAPI + Uvicorn + model) | **`0.58 s`** (model + Chroma only; FastAPI adds ~1–2 s) | Cached locally (`HF_HUB_OFFLINE=1` / baked ONNX files) |
 | Idle RSS | **`539.8 MB`** (`1499.6 MB` private) | **`219.0 MB`** (`674.3 MB` private) | **-320.8 MB (-59%)** |
-| Peak RSS (queries) | **`571.3 MB`** (`1525.8 MB` private) | **`235.2 MB`** (`684.8 MB` private) | 10 sequential `/chat` requests (PyTorch) / 20 eval queries (ONNX) |
+| Peak RSS (queries) | **`571.3 MB`** (`1525.8 MB` private) | **`235.2 MB`** (`684.8 MB` private) | 10 mocked `/chat` (PyTorch) / 20 eval queries (ONNX) |
 | Avg latency | `28.9 ms` retrieval (`57.9 ms` mocked `/chat`) | `26.9 ms` retrieval | Excludes Groq network RTT |
-| Disk size | `venv/` = `1390.9 MB`, `chroma_db/` = `4.9 MB`, `frontend/node_modules/` = `79.6 MB` | ONNX model cache = `166.4 MB` (`~87 MB` without tarball) | Drops `torch` completely |
-| 20-Q eval parity | `hit@1=0.462`, `hit@6=0.923`, `chunk@6=1.000`, `hit@8=1.000`, `chunk@8=1.000` | **`hit@1=0.692`**, `hit@6=0.923`, `chunk@6=1.000`, `hit@8=1.000`, `chunk@8=1.000` | Exact parity at `k=3,4,5,6,8,20,30` (+0.230 at `k=1`) |
+| Disk size | `venv/` = `1390.9 MB`, `chroma_db/` = `4.9 MB`, `frontend/node_modules/` = `79.6 MB` | ONNX model cache = `166.4 MB` (`~87 MB` after removing `.tar.gz`) | Drops `torch` + `sentence-transformers` from Docker image |
+| 20-Q parity (`eval.py` **ALL-pages** metric, fresh indexes) | `hit@1=0.462 (6/13)`, `chunk@1=0.385 (5/13)`, `hit@6=0.923 (12/13)`, `chunk@6=1.000 (13/13)`, `hit@8=1.000`, `chunk@8=1.000` | `hit@1=0.462 (6/13)`, `chunk@1=0.385 (5/13)`, `hit@6=0.923 (12/13)`, `chunk@6=1.000 (13/13)`, `hit@8=1.000`, `chunk@8=1.000` | **0/20** rank/hit diffs; **0.0000** rounded cosine delta across all top-6 pairs; raw float32 vector diff `max=1.51e-07`, `mean=3.55e-08` |
 
-> **Critical takeaway:** PyTorch (`539.8 MB` idle / `571.3 MB` peak) **exceeds 512 MB free-tier RAM limits** and will OOM on Render Free, Railway Free, or Koyeb Free. Switching `ingest.py`/`retrieve.py` to `chromadb`'s built-in `ONNXMiniLM_L6_V2` (zero extra packages, `batch_size=16` during indexing so build-time spikes stay bounded — an unbatched 83-chunk index call peaked at `684.6 MB`) leaves ~220+ MB headroom inside 512 MB once FastAPI overhead (~30–40 MB) is included. **Production code has not been switched yet** — approve the ONNX switch before deploying to a 512 MB host.
+> **Correction:** An earlier quick script checked `ANY` expected page instead of `eval.py`'s `ALL` expected pages, which made multi-page Q5/Q6/Q15 appear as `hit@1=0.692` instead of `0.462`. Re-running on two freshly built indexes with `eval.py`'s exact `ALL`-pages definition confirms **both backends score `0.462 (6/13)` at `k=1`**.
+>
+> **Docker status:** `Dockerfile` now installs **only** `requirements-onnx.txt` (`EMBEDDING_BACKEND=onnx`, batch size `16`, non-root `appuser`, ONNX files baked in and `.tar.gz` removed). Local `docker` is not installed, so [ci.yml](../.github/workflows/ci.yml) validates `--memory=512m --memory-swap=512m --network=none`, offline non-root model load, `/status`, 5 concurrent mocked `/chat` requests, and `OOMKilled=false` on Ubuntu.
 
 ---
 
@@ -75,7 +77,8 @@ python scripts/build_demo_index.py --docs-dir demo_docs --chroma-path chroma_db 
 | `GROQ_API_KEY` | `<your Groq key>` | **YES (Secret)** | Paste in dashboard only; never commit |
 | `LLM_MODEL` | `openai/gpt-oss-120b` | No | Optional; defaults to this in `config.py` (fallback: `qwen/qwen3.6-27b`) |
 | `DEMO_MODE` | `true` | No | Disables upload & delete even if `ADMIN_API_KEY` were set |
-| `ADMIN_API_KEY` | *(leave unset)* | **YES (if used)** | Unset keeps `/upload` & `DELETE` disabled (`403`) |
+| `EMBEDDING_BACKEND` | `onnx` | No | Default in `Dockerfile`; local dev defaults to `torch`. Switching backends requires rebuilding `chroma_db/` (metadata guard raises `RuntimeError`). |
+| `ADMIN_API_KEY` | *(leave unset)* | **YES (if used)** | Unset keeps `/upload`, `DELETE`, and `/admin/debug/ip` disabled (`403`). Set temporarily only to run §5 diagnostic check, then remove. |
 | `ALLOWED_ORIGINS` | `https://<your-project>.pages.dev` | No | Exact frontend origin (no trailing slash, no `*`) |
 | `TRUSTED_PROXY_COUNT` | `1` *(verify post-deploy — see §5)* | No | Default in `config.py` is `0`; Render uses `1` in its `trust proxy` docs, verify empirically! |
 | `GLOBAL_DAILY_CHAT_LIMIT` | `30` | No | Global daily cap across all visitors |
@@ -98,17 +101,28 @@ Build settings on Cloudflare Pages: Root directory `frontend`, Build command `np
 
 ## 5. `TRUSTED_PROXY_COUNT` on Render & Post-Deploy Verification
 
-Render's docs explain that inbound traffic routes through **Cloudflare edge → Render load balancers → your container**, and Render appends proxy entries to `X-Forwarded-For` (while its framework examples show `app.set('trust proxy', 1)` — see Render's DDoS/web-services docs via `https://render.com/docs/free` and Render's proxy-header docs, accessed `2026-12-26`). Because Render can append 1 or 2 hops depending on routing layer, **do not assume — verify empirically after deploying** (no public IP-echo endpoint needed):
+Render's docs explain that inbound traffic routes through **Cloudflare edge → Render load balancers → your container**, and Render appends proxy entries to `X-Forwarded-For` (while its framework examples show `app.set('trust proxy', 1)` — see Render's DDoS/web-services docs via `https://render.com/docs/free` and Render's proxy-header docs, accessed `2026-12-26`). Because Render can append 1 or 2 hops depending on routing layer, **do not assume — verify empirically after deploying**:
 
-1. Start with `TRUSTED_PROXY_COUNT=1` and temporarily set `CHAT_RATE_LIMIT_PER_MIN=2` on Render.
-2. From **Network A** (e.g. your laptop Wi-Fi), send **3** `POST /chat` requests while changing a spoofed `X-Forwarded-For` header each time (`1.1.1.1`, `2.2.2.2`, `3.3.3.3`).
-   - **Pass:** Request #3 returns `429` (spoofed left-most IPs ignored).
-   - **Fail (`200` on #3):** `TRUSTED_PROXY_COUNT` is **too high** (you trusted a client-supplied hop). Decrease by `1`, redeploy, retest.
-3. Immediately send `POST /chat` from **Network B** (e.g. phone on mobile data, NOT Wi-Fi).
-   - **Pass:** Request returns `200` (distinct IP bucket from Network A).
-   - **Fail (`429` immediately):** `TRUSTED_PROXY_COUNT` is **too low** (all users collapsed onto the proxy's IP). Increase by `1`, redeploy, retest.
-4. Check Render's **private service logs** (`rag_api` logs `ip=...` per request) to confirm Network A and Network B show distinct real public IPs.
-5. Restore `CHAT_RATE_LIMIT_PER_MIN=10` and redeploy.
+### Option A — Admin Diagnostic Endpoint (`GET /admin/debug/ip`)
+1. Temporarily set a strong random `ADMIN_API_KEY` in the Render dashboard and redeploy (keep `DEMO_MODE=true` — `/upload` and `DELETE` remain blocked, while `/admin/debug/ip` works when keyed and returns `403` whenever `ADMIN_API_KEY` is unset).
+2. Find your public IP on **both** devices (e.g. visit `https://api.ipify.org` in a browser on each device):
+   - **Laptop on Wi-Fi** → note `WIFI_IP`
+   - **Phone on mobile data (Wi-Fi OFF)** → note `MOBILE_IP`
+3. Call `/admin/debug/ip` from **laptop on Wi-Fi**:
+   ```bash
+   curl -H "X-API-Key: <ADMIN_API_KEY>" -H "X-Forwarded-For: 1.1.1.1" https://<your-service>.onrender.com/admin/debug/ip
+   ```
+   Inspect `x_forwarded_for`, `client_ip`, and `trusted_proxy_count`. Confirm `1.1.1.1` is ignored and `client_ip` equals **`WIFI_IP`**.
+4. Call `/admin/debug/ip` from **phone on mobile data** (same URL + header, e.g. via Termux / HTTP client app, or curl tethered to mobile hotspot): confirm `client_ip` equals **`MOBILE_IP`**.
+   - If `client_ip` is `1.1.1.1`, `TRUSTED_PROXY_COUNT` is **too high** — decrement by `1`.
+   - If `client_ip` is an internal/Cloudflare/Render proxy IP (same on both Wi-Fi and mobile), `TRUSTED_PROXY_COUNT` is **too low** — increment by `1`.
+5. **Remove `ADMIN_API_KEY`** from the Render dashboard and redeploy so `/admin/debug/ip` returns `403` again.
+
+### Option B — Behavioral Rate-Limit Check (no admin key needed)
+1. Temporarily set `CHAT_RATE_LIMIT_PER_MIN=2` on Render.
+2. From **Wi-Fi**, send **3** `POST /chat` requests while changing a spoofed `X-Forwarded-For` header each time (`1.1.1.1`, `2.2.2.2`, `3.3.3.3`): request #3 must return `429`.
+3. Immediately send `POST /chat` from **phone on mobile data**: it must return `200` (separate IP bucket).
+4. Restore `CHAT_RATE_LIMIT_PER_MIN=10`.
 
 ---
 
@@ -118,14 +132,14 @@ Render's docs explain that inbound traffic routes through **Cloudflare edge → 
 - **If deployed with a strict `--read-only` rootfs:**
   - Mount a writable `tmpfs` at `/tmp` (for `RATE_LIMIT_DB_PATH`). If `/tmp` is also unwritable, `ChatRateLimiter` logs `WARNING ... Rate-limit DB unavailable at ...; falling back to in-memory.` and continues serving.
   - Because ChromaDB's SQLite file opens read-write by default, either mount `/app/chroma_db` writable or copy `/app/chroma_db` into writable `/tmp/chroma_db` at container startup.
-- Linux dependency lockfile: [Dockerfile](../Dockerfile) installs CPU-only `torch==2.15.0` from `https://download.pytorch.org/whl/cpu` first, then `requirements.txt` (no dev tools), and generates `/app/requirements-linux-lock.txt` **inside the Linux build** rather than reusing a Windows `pip freeze`.
+- Linux dependency lockfile: [Dockerfile](../Dockerfile) installs **only** `requirements-onnx.txt` (zero `torch`, zero `sentence-transformers`, zero dev tools), bakes the extracted ONNX model files under `/home/appuser/.cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx/` (owned by UID `1000`, `.tar.gz` removed), and generates `/app/requirements-linux-lock.txt` **inside the Linux build** rather than reusing a Windows `pip freeze`.
 
 ---
 
 ## 7. Steps You Must Do Yourself
 
-1. Decide whether to approve switching `ingest.py`/`retrieve.py`/`Dockerfile` to `ONNXMiniLM_L6_V2` (strongly recommended for 512 MB hosts).
-2. Copy `data/RAG_Test_Document.pdf` → `demo_docs/RAG_Test_Document.pdf` and commit `demo_docs/` (keep the research paper and story PDF private!).
+1. Copy `data/RAG_Test_Document.pdf` → `demo_docs/RAG_Test_Document.pdf` and commit `demo_docs/` (keep the research paper and story PDF private!).
+2. Create a **private** GitHub repository and push `main` so [ci.yml](../.github/workflows/ci.yml) runs `pytest` and the 512 MB `--network=none` Docker test on Ubuntu.
 3. Sign up (free, no card) on **Render** and **Cloudflare**, and connect your GitHub repository.
 4. Paste `GROQ_API_KEY` as a secret and set the env vars in §4 (Backend first → copy the Render URL into `VITE_API_URL` on Cloudflare Pages → update `ALLOWED_ORIGINS` on Render to the exact `*.pages.dev` URL).
-5. Run the post-deploy `TRUSTED_PROXY_COUNT` check in §5 and confirm `/status` returns `uploads_enabled: false`, `demo_mode: true`, and `daily_remaining <= 30`.
+5. Run the post-deploy `TRUSTED_PROXY_COUNT` check in §5 (remove `ADMIN_API_KEY` afterward!) and confirm `/status` returns `uploads_enabled: false`, `demo_mode: true`, and `daily_remaining <= 30`.
