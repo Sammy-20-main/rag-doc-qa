@@ -12,6 +12,7 @@ export default function DocumentList({
   onSelectFile,
   onDelete,
   onRetry,
+  canManage = false,
 }) {
   const [confirmFile, setConfirmFile] = useState(null);
   const [deletingFile, setDeletingFile] = useState(null);
@@ -103,38 +104,40 @@ export default function DocumentList({
                   </span>
                 </label>
 
-                <div className="doc-actions">
-                  {isConfirming ? (
-                    <>
-                      <span className="sr-only">Confirm deletion of {doc.file}</span>
-                      <button
-                        type="button"
-                        className="btn-danger"
-                        disabled={isDeleting}
-                        onClick={() => handleConfirmDelete(doc.file)}
-                      >
-                        {isDeleting ? "Deleting…" : "Confirm"}
-                      </button>
+                {canManage && (
+                  <div className="doc-actions">
+                    {isConfirming ? (
+                      <>
+                        <span className="sr-only">Confirm deletion of {doc.file}</span>
+                        <button
+                          type="button"
+                          className="btn-danger"
+                          disabled={isDeleting}
+                          onClick={() => handleConfirmDelete(doc.file)}
+                        >
+                          {isDeleting ? "Deleting…" : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={isDeleting}
+                          onClick={() => setConfirmFile(null)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
                       <button
                         type="button"
                         className="btn-ghost"
-                        disabled={isDeleting}
-                        onClick={() => setConfirmFile(null)}
+                        aria-label={`Delete ${doc.file}`}
+                        onClick={() => setConfirmFile(doc.file)}
                       >
-                        Cancel
+                        Delete
                       </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      aria-label={`Delete ${doc.file}`}
-                      onClick={() => setConfirmFile(doc.file)}
-                    >
-                      Delete
-                    </button>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

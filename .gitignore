@@ -9,6 +9,14 @@ venv/
 chroma_db/
 data/*.pdf
 
+# Copyrighted story booklet passages/questions used for local diagnosis only
+eval/story_debug.json
+eval/story_questions.json
+eval/questions_story_heldout.json
+eval/RAG_Story_Evaluation_Report.md
+eval/results_story_*.json
+
 # Python cache files
 __pycache__/
 *.pyc
+.pytest_cache/

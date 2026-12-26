@@ -74,12 +74,13 @@ def summarize(rows: list[dict], run_judge: bool) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate RAG retrieval and answers")
+    parser.add_argument("--questions", default="eval/questions.json", help="Questions JSON path")
     parser.add_argument("--out", default="eval/results_baseline.json", help="Output JSON path")
     parser.add_argument("--k", type=int, default=config.TOP_K, help="Chunks passed to LLM")
     parser.add_argument("--judge", action="store_true", help="Run full generation + LLM judge")
     args = parser.parse_args()
 
-    items = json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))
+    items = json.loads(Path(args.questions).read_text(encoding="utf-8"))
     ingested = {d["file"] for d in list_documents()}
     missing = sorted({i["file"] for i in items if i["file"] not in ingested})
     if missing:

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { askQuestion, deleteDocument, getDocuments } from "./api.js";
+import { askQuestion, deleteDocument, getDocuments, getStatus } from "./api.js";
 import ChatInput from "./components/ChatInput.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
 import Sidebar from "./components/Sidebar.jsx";
@@ -18,6 +18,20 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [sending, setSending] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Safe default until /status loads: treat as read-only demo.
+  const [status, setStatus] = useState({ uploads_enabled: false, daily_remaining: null, demo_mode: true });
+  // Admin key lives strictly in React state (never localStorage or sessionStorage).
+  const [adminKey, setAdminKey] = useState("");
+
+  const loadStatus = useCallback(async () => {
+    try {
+      const s = await getStatus();
+      setStatus(s);
+    } catch {
+      // Keep safe read-only default if /status cannot be reached.
+      setStatus((prev) => ({ ...prev, uploads_enabled: false }));
+    }
+  }, []);
 
   const loadDocuments = useCallback(async () => {
     setLoadingDocs(true);
@@ -33,8 +47,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    loadStatus();
     loadDocuments();
-  }, [loadDocuments]);
+  }, [loadStatus, loadDocuments]);
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -47,7 +62,7 @@ export default function App() {
   async function handleDelete(file) {
     setDocsError("");
     try {
-      await deleteDocument(file);
+      await deleteDocument(file, adminKey);
       if (selectedFile === file) setSelectedFile(null);
       await loadDocuments();
     } catch (err) {
@@ -85,8 +100,11 @@ export default function App() {
       ]);
     } finally {
       setSending(false);
+      loadStatus();
     }
   }
+
+  const canManage = Boolean(status.uploads_enabled && adminKey.trim());
 
   return (
     <div className="app-shell">
@@ -104,7 +122,14 @@ export default function App() {
         }}
         onUploaded={loadDocuments}
         onDelete={handleDelete}
-        onRetryDocs={loadDocuments}
+        onRetryDocs={() => {
+          loadStatus();
+          loadDocuments();
+        }}
+        status={status}
+        adminKey={adminKey}
+        onAdminKeyChange={setAdminKey}
+        canManage={canManage}
       />
 
       <main className="main-area">

@@ -6,17 +6,23 @@
 export const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 /** Convert FastAPI HTTP errors and network failures into friendly messages. */
-function formatError(status, detail) {
+function formatError(status, detail, retryAfter = "") {
   const hint = typeof detail === "string" ? detail : "";
   if (status === 400) return hint || "Invalid request. Check your file or question and try again.";
+  if (status === 401) return hint || "Invalid or missing admin key.";
+  if (status === 403) return hint || "Uploads and deletions are disabled in read-only demo mode.";
   if (status === 404) return hint || "That document was not found. Refresh the library and try again.";
   if (status === 413) return hint || "That PDF exceeds the 20 MB upload limit.";
   if (status === 422) {
     if (Array.isArray(detail) && detail[0]?.msg) return `Input error: ${detail[0].msg}.`;
     return "Your request was missing a required field or had an invalid value.";
   }
-  if (status === 503) return hint || "The backend LLM service is unavailable (check GROQ_API_KEY in .env).";
-  if (status >= 500) return hint || "The server hit an unexpected error. Check backend logs.";
+  if (status === 429) {
+    const wait = retryAfter ? ` Try again in ${retryAfter}s.` : "";
+    return `${hint || "Rate limit reached. Please wait a moment."}${wait}`.trim();
+  }
+  if (status === 503) return hint || "The backend LLM service is unavailable right now.";
+  if (status >= 500) return hint || "The server hit an unexpected error. Please try again later.";
   return hint || `Request failed (HTTP ${status}).`;
 }
 
@@ -38,9 +44,14 @@ async function request(path, options = {}) {
   }
   const data = await parseJsonSafe(res);
   if (!res.ok) {
-    throw new Error(formatError(res.status, data?.detail));
+    const retryAfter = res.headers.get("Retry-After") || "";
+    throw new Error(formatError(res.status, data?.detail, retryAfter));
   }
   return data;
+}
+
+export function getStatus() {
+  return request("/status");
 }
 
 export function getDocuments() {
@@ -58,18 +69,22 @@ export function askQuestion({ question, k, file }) {
   });
 }
 
-export function deleteDocument(file) {
-  return request(`/documents/${encodeURIComponent(file)}`, { method: "DELETE" });
+export function deleteDocument(file, adminKey = "") {
+  const headers = adminKey ? { "X-API-Key": adminKey } : {};
+  return request(`/documents/${encodeURIComponent(file)}`, { method: "DELETE", headers });
 }
 
 /**
  * Upload a PDF using XMLHttpRequest because fetch() does not expose upload
  * byte-progress events. Fires onProgress({ phase, percent }).
  */
-export function uploadDocument(file, onProgress) {
+export function uploadDocument(file, onProgress, adminKey = "") {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}/upload`);
+    if (adminKey) {
+      xhr.setRequestHeader("X-API-Key", adminKey);
+    }
 
     xhr.upload.onprogress = (evt) => {
       if (!onProgress || !evt.lengthComputable) return;
@@ -87,7 +102,8 @@ export function uploadDocument(file, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(data);
       } else {
-        reject(new Error(formatError(xhr.status, data?.detail)));
+        const retryAfter = xhr.getResponseHeader("Retry-After") || "";
+        reject(new Error(formatError(xhr.status, data?.detail, retryAfter)));
       }
     };
 

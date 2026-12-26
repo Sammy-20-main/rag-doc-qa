@@ -8,7 +8,7 @@ const MAX_BYTES = MAX_MB * 1024 * 1024;
  * Drag-and-drop + click-to-browse PDF uploader with real XHR byte progress
  * followed by an indexing indicator while the backend chunks and embeds.
  */
-export default function UploadZone({ onUploaded }) {
+export default function UploadZone({ onUploaded, adminKey = "" }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState(null); // { phase, percent } | null
@@ -29,7 +29,7 @@ export default function UploadZone({ onUploaded }) {
     }
     try {
       setProgress({ phase: "uploading", percent: 0 });
-      const res = await uploadDocument(file, setProgress);
+      const res = await uploadDocument(file, setProgress, adminKey);
       setSuccess(`Added ${res.filename} (${res.chunks_added} chunks).`);
       if (onUploaded) await onUploaded(res);
     } catch (err) {

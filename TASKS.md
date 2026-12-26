@@ -50,8 +50,47 @@
   - **Real backend test passed** (`Only PDF files are supported.` on `.txt`, temp PDF upload + scoped chat answering `INR 5 per book per day` + `Escape` cancel + delete resetting scope + friendly network error banner).
   - Screenshots saved in `frontend/e2e/screenshots/`.
 
+- [2026-12-26] **Story PDF diagnosis (Task B, no settings changed — `experiments/diagnose_story.py`):**
+  - Added `eval/story_debug.json` and `eval/story_questions.json` to `.gitignore` before creating them (copyrighted booklet); confirmed both and `data/short story for rag system.pdf` are ignored by git.
+  - **Q1 (Wolf's deception):** Retrieved `p.5` (rank 1) and full unscrambled `p.6` dialogue (ranks 2–3). **Oracle control STILL reversed the speaker** on the flowers line → **GENERATION failure**.
+  - **Q2 (Magic mirror):** Retrieved `p.9, p.12, p.13, p.9, p.10, p.13` (full `p.12` mirror revelation at rank 2). **Oracle control traced all 5 steps accurately** → **GENERATION failure** (missed/merged event synthesis in original transcript, not retrieval).
+  - **Q3 (Compare Wolf & Queen):** Retrieved `[5, 6, 10, 13, 14, 16]` — **missed `p.7` (alt ending), `p.11` (warning), and `p.12` (disguised apple seller)** (`p.16` title chunk took rank 1). **Oracle control fixed the comparison** (except repeating Q1's speaker reversal on `p.6`) → **RETRIEVAL failure** (primary, plus minor generation speaker error).
+  - **Q7 (Huntsman's proof & discovery):** Retrieved `[10, 12, 13, 11, 13, 9]` (full `p.12` mirror revelation at rank 2). **Oracle control abstained only on proof and cited `p.12` for survival** → **GENERATION failure** (false abstention).
+
+- [2026-12-26] **Story held-out baseline (`eval/results_story_before.json`, no settings changed, `66` Groq calls):**
+  - Answerable (`8`): `chunk@6=6/8`, `page@6=6/8`, judge `18/24` (`6/8` scored `3/3`). Unanswerable (`3`): judge `9/9` (`3/3` scored `3/3`).
+  - Verified `0` missing/`4+` `must_contain` strings; visually inspected PDF pages `6, 10, 11, 12, 13, 16` confirming no dwarf names, poison ingredients, or elapsed days in text or images.
+- [2026-12-26] **Narrative-fix local experiments (0 API calls — `experiments/analyze_narrative_retrieval.py`):**
+  - **Hit Groq daily cap on `openai/gpt-oss-120b` (`RPD Limit: 100, Used: 100`, reset ~14m24s)** during story dev baseline (`18` calls used: Q1 `0/3`, Q2 `1/3`, Q3 `0/2`). No production files modified yet so `main` stays verified.
+  - **Exp 1 (order by `(source, page, chunk_index)` + trim overlap):** Saved `-319` chars (Q1), `-289` chars (Q2), `-161` chars (Q7), `0` lost pages — ready to benchmark once RPD resets.
+  - **Exp 3 (`±1` neighbours vs `TOP_K=8`):** Neither fixed Q3 (`miss=[7, 11, 12]`). `±1` neighbours stayed far leaner than `k=8` (`Q2: 3273 vs 3967`, `Q3: 3541 vs 4131`, `Q7: 4066 vs 4154` chars) and added `p.6 c0` on Q3 plus `p.12 c1` on Q2/Q7.
+  - **Exp 4 (`MIN_CHUNK_LEN >= 100`) — REJECTED:** Drops real short tail chunks containing facts (`RAG_Test_Document.pdf` p.3 `40 chars`: shared-suite hostel fee; `RLS` p.4 `32 chars`: order count), and still leaves Q3 missing `[7, 11, 12]`. Better fix would be merging tiny tails inside `chunk_text()`.
+
+- [2026-12-26] **Repo hygiene + Groq rate-limit audit + Exp 1 (Option 1, stayed on `openai/gpt-oss-120b`):**
+  - Added `eval/RAG_Story_Evaluation_Report.md` and `eval/results_story_*.json` to `.gitignore`; confirmed all 7 story/copyrighted files ignored via `git check-ignore -v`. Verified zero hard-coded story passages in `experiments/*.py` (single-word keyword checks only in `diagnose_story.py`).
+  - **Live Groq rate-limit headers (`openai/gpt-oss-120b`, org-level rolling window):** `limit-requests=100` (RPD), `limit-tokens=8000` (TPM), `remaining-requests=30` after Exp 1 (stopped respecting the ≥10-call safety buffer). Reset reported as rolling ~24h window (`reset-requests=11h16m48s`).
+  - **Dev baseline complete (`Q1, Q2, Q3, Q7 × 3`, `8` new calls + `18` prior = `26` total):** `Q1: 0/3`, `Q2: 1/3`, `Q3: 0/3`, `Q7: 0/3` → **`1/12`**.
+  - **Zero-API Q3 per-character sub-queries (`experiments/test_q3_subqueries.py`):** Wolf sub-query `[6, 5, 6, 7, 14, 16]`, Queen sub-query `[12, 10, 11, 13, 11, 12]` → merged `k=6` `[6, 12, 5, 10, 6, 11]` (recovered `p.11, p.12`; `k=8` hit ALL `[5, 6, 7, 10, 11, 12, 13]`). Strong candidate for comparison-only decomposition (+1 LLM call/query).
+  - **Zero-API 20-Q retrieval screen (`experiments/screen_retrieval.py`, 13 answerable, `k=6`):** Base `13/13` (`3984 chars`), **Exp 1 `13/13` (`3792 chars`, `-192 chars/query`)**, Exp 3 `±1` neighbours `13/13` (`3944 chars`).
+  - **Exp 1 — Order `(source, page, chunk_index)` + trim overlap (`24` calls, `avg_gen_ms=7785.9`, `avg_prompt_est_tokens=1103`):** **`1/12 → 3/12`** — `Q1: 0/3 → 1/3`, `Q2: 1/3 → 2/3`, `Q3: 0/3 → 0/3` (still retrieval-limited), `Q7: 0/3 → 0/3` (**fixed `p.12` mirror revelation + missing proof in 3/3 runs**; only failed strict judge for omitting `p.13` wedding sighting). **Kept in `generate.py`.**
+  - **Honest caveat:** Held-out `"before"` scores (`eval/results_story_before.json`) were seen earlier, but were NOT used for any experiment design or selection decision.
+
+- [2026-12-26] **Security & demo-hardening pass (0 real Groq calls — all mocked):**
+  - **Backend (`security.py`, `app.py`, `config.py`, `schemas.py`, `.env.example`):**
+    - Constant-time `X-API-Key` auth (`hmac.compare_digest`) on `POST /upload` and `DELETE /documents/{file}`. Fails closed with `403` when `ADMIN_API_KEY` is unset or `DEMO_MODE=true`; `401` on missing/wrong key. `POST /chat`, `GET /documents`, and new `GET /status` (`{uploads_enabled, daily_remaining, demo_mode}`) stay public.
+    - Thread-safe sliding-window `ChatRateLimiter` on `POST /chat`: per-IP (`10/min`, `40/day`) and global daily budget (`60/day`, env-configurable) returning `429` JSON + `Retry-After`. Groq `RateLimitError` maps to friendly `429` (no stack trace); unhandled errors return generic `500`/`503`.
+    - PDF validation: `%PDF` magic bytes, `MAX_PDF_PAGES=100`, `MAX_EXTRACTED_CHARS=300000`, `MAX_CHUNKS_PER_FILE=500`, `MAX_DOCUMENTS=10`, `MAX_TOTAL_STORAGE_MB=50`, strict filename sanitization rejecting `/`, `\`, `..`, null bytes, and non-`.pdf`.
+    - Safe logging middleware (never logs `Authorization`, `X-API-Key`, or secrets); CORS strips `*` wildcard and exposes `Retry-After`.
+  - **Frontend (`api.js`, `App.jsx`, `Sidebar.jsx`, `DocumentList.jsx`, `UploadZone.jsx` — zero restyling):** loads `/status`, hides upload/delete and shows `"Read-only demo"` + remaining quota when disabled, displays friendly `429` + `Retry-After` seconds, and adds an optional password input for `X-API-Key` kept strictly in React state (never `localStorage`/`sessionStorage`).
+  - **Verification:** `pytest tests/test_security.py` **`15/15` passed**; Playwright `npm run test:e2e` (`layout.spec.js` + `demo-mode.spec.js`) **`7/7` passed** (`0` `axe-core` violations); `vite build` (`1.43s`).
+  - **Audits:** `npm audit` → **`0 vulnerabilities`**. `pip-audit` → `21` reported rows across `3` packages (duplicates across advisory DBs): `chromadb 1.5.9` (`PYSEC-2026-311`, `3813–3815`, no fix version listed), `orjson 3.13.0` (`PYSEC-2026-4403–4406`, no fix version listed), `pip 26.0.1` (`PYSEC-2026-196`, `2875–2876`, `3721`, fix in `pip 26.2.0`).
+
 ## In Progress
-- None — Milestone 4 (frontend + E2E verification) is complete. Ready for unseen eval or deployment.
+- [2026-12-26] Stopped at `remaining_rpd=30` (`20` usable above 10-call buffer — not enough for another 24-call dev run). Remaining queue for **Day 2 (100 RPD → 89 calls planned, 11 buffer):**
+  1. **Exp 2** (general narrative prompt rules on top of Exp 1, dev `×3`): `24` calls.
+  2. **Final candidate** (Exp 1 + Exp 2 + comparison-only decomposition for Q3, dev `×3` + `1` decomp): `25` calls.
+  3. **20-Q factual `--judge` regression** (final config): `40` calls.
+- **Day 3 (66 calls):** Run `eval/questions_story_heldout.json` once (`3×` `--judge`) → `eval/results_story_after.json` and compare before/after per question.
 
 ## Next
 - Populate `eval/questions_unseen.json` with new PDFs in `data/` and run one blind eval without changing settings.
@@ -62,5 +101,6 @@
 - [2026-12-25] **Decomposition tested on a saturated eval:** Step 4 (query decomposition) ran after `800/160` had already achieved `chunk@6=1.000`, so the negative result (0 flips) does not prove decomposition wouldn't help on harder, larger multi-document PDFs.
 - [2026-12-25] **Q19 still leads with the wrong-entity number:** On the unanswerable MySQL question, the hardened prompt explicitly catches that MySQL is not specified, but still quotes the PostgreSQL `9.38x` figure first, causing the strict judge to fail it. Consider tightening Rule 1 to forbid citing numbers from a different entity/version.
 - [2026-12-25] Q5 (multi-part): final run answered all 3 numbers correctly (`INR 140`, `INR 9,860`, `48 GPU hours`), but the strict judge marked FAIL for omitting the caveat that grant funds don't authorize paying library fines.
-- [2026-12-24] DELETE and upload endpoints have no auth; add API key or per-user collections before public deployment.
+- [2026-12-26] **Known Issue resolved (2026-12-24 auth item):** `POST /upload` and `DELETE /documents/{file}` now require constant-time `X-API-Key` auth and fail closed (`403`) when `ADMIN_API_KEY` is unset or `DEMO_MODE=true`. Per-user collections are still out of scope (single shared document library).
+- [2026-12-26] **`pip-audit` findings (not auto-fixed):** `chromadb 1.5.9` (`PYSEC-2026-311`, `3813–3815`, no fix version listed), `orjson 3.13.0` (`PYSEC-2026-4403–4406`, no fix version listed), `pip 26.0.1` (`PYSEC-2026-196`, `2875–2876`, `3721`, fix in `pip 26.2.0`). Monitor upstream releases for `chromadb`/`orjson`; `pip` can be upgraded in `venv/`.
 - [2026-12-23] `sentence-transformers` logs a harmless Hugging Face Hub warning when no `HF_TOKEN` is set; can optionally set `HF_HUB_OFFLINE=1` after the first download.

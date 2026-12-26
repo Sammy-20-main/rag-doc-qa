@@ -1,9 +1,10 @@
 """FastAPI backend wrapping the reusable Milestone 1 RAG modules."""
 
 from contextlib import asynccontextmanager
-from pathlib import Path
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from groq import RateLimitError
 from pypdf.errors import PdfReadError
 
 import config
@@ -17,7 +18,16 @@ from schemas import (
     DocumentInfo,
     DocumentsResponse,
     SourceChunk,
+    StatusResponse,
     UploadResponse,
+)
+from security import (
+    logger,
+    rate_limiter,
+    require_admin,
+    sanitize_pdf_filename,
+    uploads_enabled,
+    validate_pdf_bytes,
 )
 
 
@@ -30,27 +40,56 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="RAG Document Q&A API", lifespan=lifespan)
 
-# Origins come from ALLOWED_ORIGINS env var so deployments don't need code edits.
+# Origins come strictly from ALLOWED_ORIGINS (wildcards stripped in config.py).
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key"],
+    # Expose Retry-After so the browser JS can display the wait time on 429s.
+    expose_headers=["Retry-After"],
 )
+
+
+@app.middleware("http")
+async def safe_request_log(request: Request, call_next):
+    """Log method, path, IP, and status — NEVER Authorization, X-API-Key, or secrets."""
+    client_ip = request.client.host if request.client else "unknown"
+    response = await call_next(request)
+    logger.info("%s %s ip=%s status=%s", request.method, request.url.path, client_ip, response.status_code)
+    return response
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, exc: Exception):
+    """Never leak stack traces or internal exception details to callers."""
+    logger.error("Unhandled error type=%s", type(exc).__name__)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+
+
+# Plain def because status checks are synchronous in-memory reads.
+@app.get("/status", response_model=StatusResponse)
+def get_status():
+    return StatusResponse(
+        uploads_enabled=uploads_enabled(),
+        daily_remaining=rate_limiter.daily_remaining(),
+        demo_mode=config.DEMO_MODE,
+    )
 
 
 # Plain def (not async def) so FastAPI runs blocking PDF/embedding work in a threadpool.
 @app.post("/upload", response_model=UploadResponse)
-def upload_pdf(file: UploadFile = File(...)):
-    safe_name = Path(file.filename or "").name
-    if not safe_name.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+def upload_pdf(file: UploadFile = File(...), x_api_key: str | None = Header(default=None)):
+    require_admin(x_api_key)
+    safe_name = sanitize_pdf_filename(file.filename)
 
     # Read at most MAX_UPLOAD_BYTES + 1 so oversized uploads fail without loading all into RAM.
     data = file.file.read(config.MAX_UPLOAD_BYTES + 1)
     if len(data) > config.MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=f"File exceeds {config.MAX_UPLOAD_MB} MB limit.")
+
+    validate_pdf_bytes(data, safe_name, list_documents())
 
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     dest = config.DATA_DIR / safe_name
@@ -71,11 +110,21 @@ def upload_pdf(file: UploadFile = File(...)):
 
 # Plain def (not async def) so blocking embedding and Groq calls don't stall the event loop.
 @app.post("/chat", response_model=ChatResponse)
-def chat(req: ChatRequest):
+def chat(req: ChatRequest, request: Request):
     question = req.question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question cannot be blank.")
 
+    client_ip = request.client.host if request.client else "unknown"
+    allowed, retry_after, reason = rate_limiter.check_and_record(client_ip)
+    if not allowed:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": reason},
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    logger.info("chat question=%r file=%s", question[:200], req.file or "ALL")
     top_k = req.k if req.k is not None else config.TOP_K
     try:
         chunks = retrieve_chunks(question, top_k=top_k, source_file=req.file)
@@ -84,8 +133,17 @@ def chat(req: ChatRequest):
 
     try:
         answer = generate_answer(question, chunks)
-    except ValueError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    except RateLimitError:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "The LLM provider rate limit was reached. Please wait a moment and retry."},
+            headers={"Retry-After": "60"},
+        )
+    except ValueError:
+        raise HTTPException(status_code=503, detail="The LLM service is not configured on the server.")
+    except Exception as exc:
+        logger.error("LLM call failed type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="The LLM service is temporarily unavailable.")
 
     sources = [
         SourceChunk(file=c["source"], page=c["page"], similarity=c["similarity"], text=c["text"])
@@ -103,8 +161,9 @@ def get_documents():
 
 # Plain def (not async def) because ChromaDB deletion and file unlink are blocking I/O.
 @app.delete("/documents/{file}", response_model=DeleteResponse)
-def remove_document(file: str):
-    safe_name = Path(file).name
+def remove_document(file: str, x_api_key: str | None = Header(default=None)):
+    require_admin(x_api_key)
+    safe_name = sanitize_pdf_filename(file)
     chunks_deleted, removed_file = delete_document(safe_name)
     if chunks_deleted == 0 and not removed_file:
         raise HTTPException(status_code=404, detail=f"Document not found: '{safe_name}'.")

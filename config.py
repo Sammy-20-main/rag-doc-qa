@@ -39,11 +39,31 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "160"))
 TOP_K = int(os.getenv("TOP_K", "6"))
 
 # Comma-separated frontend origins allowed by CORS (defaults to Vite & CRA ports).
+# Wildcard "*" is stripped so credentials/headers can never be opened to all origins.
 _default_origins = "http://localhost:5173,http://localhost:3000"
 ALLOWED_ORIGINS = [
-    o.strip() for o in os.getenv("ALLOWED_ORIGINS", _default_origins).split(",") if o.strip()
+    o.strip()
+    for o in os.getenv("ALLOWED_ORIGINS", _default_origins).split(",")
+    if o.strip() and o.strip() != "*"
 ]
 
 # Cap uploaded PDFs at 20 MB to protect disk/RAM on free-tier hosting.
-MAX_UPLOAD_MB = 20
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "20"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
+# Security & demo hardening (safe by default: uploads/deletes disabled if unset).
+ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
+DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() in {"1", "true", "yes"}
+
+# Rate limits for public POST /chat to protect the free-tier Groq quota.
+CHAT_RATE_LIMIT_PER_MIN = int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", "10"))
+CHAT_RATE_LIMIT_PER_DAY = int(os.getenv("CHAT_RATE_LIMIT_PER_DAY", "40"))
+GLOBAL_DAILY_CHAT_LIMIT = int(os.getenv("GLOBAL_DAILY_CHAT_LIMIT", "60"))
+
+# Strict PDF ingestion caps to guard against zip-bomb / huge-text PDFs.
+MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "100"))
+MAX_EXTRACTED_CHARS = int(os.getenv("MAX_EXTRACTED_CHARS", "300000"))
+MAX_CHUNKS_PER_FILE = int(os.getenv("MAX_CHUNKS_PER_FILE", "500"))
+MAX_DOCUMENTS = int(os.getenv("MAX_DOCUMENTS", "10"))
+MAX_TOTAL_STORAGE_MB = int(os.getenv("MAX_TOTAL_STORAGE_MB", "50"))
+MAX_TOTAL_STORAGE_BYTES = MAX_TOTAL_STORAGE_MB * 1024 * 1024

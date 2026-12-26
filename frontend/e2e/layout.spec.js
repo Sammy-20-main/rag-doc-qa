@@ -48,6 +48,13 @@ function buildMockChat(turn) {
 
 async function mockApi(page) {
   let chatCount = 0;
+  await page.route("**/status", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ uploads_enabled: true, daily_remaining: 55, demo_mode: false }),
+    })
+  );
   await page.route("**/documents", (route) => {
     if (route.request().method() === "GET") {
       return route.fulfill({
@@ -85,11 +92,13 @@ for (const vp of VIEWPORTS) {
       await page.screenshot({ path: path.join(SHOTS, "01-empty-desktop.png") });
     }
 
-    // Check 4: document list scrolls independently with 10 docs while UploadZone stays fixed.
+    // Check 4: enter admin key (in memory only) so UploadZone & Delete render for layout test.
     if (vp.width <= 768) {
       await page.getByRole("button", { name: /Docs \(/i }).click();
       await expect(page.locator(".sidebar")).toHaveClass(/is-open/);
     }
+    await page.locator("#admin-key-input").fill("e2e-admin-key");
+    await expect(page.locator('section[aria-label="Upload PDF"]')).toBeVisible();
     const docMetrics = await page.evaluate(() => {
       const list = document.querySelector(".doc-list");
       const upload = document.querySelector('section[aria-label="Upload PDF"]');

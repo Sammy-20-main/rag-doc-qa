@@ -19,12 +19,38 @@ SYSTEM_PROMPT = (
 )
 
 
+def order_and_dedupe_chunks(chunks: list[dict]) -> list[dict]:
+    """Order context by (source, page, chunk_index) and trim adjacent overlap text.
+
+    Chronological order keeps narrative timelines coherent, and trimming exact
+    overlap saves tokens without dropping facts (verified in Exp 1 dev eval).
+    """
+    ordered = sorted(
+        chunks, key=lambda c: (c["source"], int(c["page"]), int(c.get("chunk_index", 0)))
+    )
+    out = []
+    for c in ordered:
+        txt = c["text"]
+        if (
+            out
+            and out[-1]["source"] == c["source"]
+            and int(out[-1]["page"]) == int(c["page"])
+            and int(c.get("chunk_index", 0)) == int(out[-1].get("chunk_index", -99)) + 1
+        ):
+            prev = out[-1]["text"]
+            max_ov = min(len(prev), len(txt), config.CHUNK_OVERLAP + 60)
+            ov = next((n for n in range(max_ov, 10, -1) if prev.endswith(txt[:n])), 0)
+            if ov:
+                txt = txt[ov:].lstrip()
+        if txt:
+            out.append({**c, "text": txt})
+    return out
+
+
 def format_context(chunks: list[dict]) -> str:
-    """Format retrieved chunks with filename + page only (dropping 'Chunk N')."""
-    blocks = []
-    for chunk in chunks:
-        blocks.append(f"[{chunk['source']}, p.{chunk['page']}]\n{chunk['text']}")
-    return "\n\n".join(blocks)
+    """Format chronologically ordered, deduplicated chunks with filename + page only."""
+    cleaned = order_and_dedupe_chunks(chunks)
+    return "\n\n".join(f"[{c['source']}, p.{c['page']}]\n{c['text']}" for c in cleaned)
 
 
 def generate_answer(question: str, chunks: list[dict]) -> str:

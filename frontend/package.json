@@ -7,7 +7,7 @@
     "dev": "vite --port 5173",
     "build": "vite build",
     "preview": "vite preview --port 5173",
-    "test:e2e": "playwright test e2e/layout.spec.js"
+    "test:e2e": "playwright test e2e/layout.spec.js e2e/demo-mode.spec.js"
   },
   "dependencies": {
     "react": "19.3.1",
