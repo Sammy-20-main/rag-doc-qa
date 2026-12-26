@@ -126,6 +126,21 @@
     - **Totals:** Baseline **`1/12`** → Exp 1 **`3/12`** → Exp 2 **`2/12`** (`facts=34/57`, `0/12` false abstentions). Kept `generate.py` at **Exp 1** (`order_dedupe` only). Also fixed `BudgetedGroq.chat()` so rejected 429 retries don't increment `self.calls`.
   - **Unfinished (stopped cleanly for quota — needs `~131` calls over 2 daily windows):** Step 5 final candidate on dev (`25` calls) + 20-Q factual `--judge` regression (`40` calls) = `65` calls; Step 6 held-out story set `3× --judge` → `eval/results_story_after.json` = `66` calls.
 
+- [2026-12-26T21:18+05:30] **FROZEN comparison-decomposition spec (committed BEFORE touching held-out data or implementing production code):**
+  - **Env flag:** `DECOMPOSE_COMPARISONS` (default `false` until validated on Q3).
+  - **Exact trigger rule (`is_comparison_question(q)`, case-insensitive `re.search` — any match triggers):**
+    1. `\bcompare\b`
+    2. `\bcontrast\b`
+    3. `\bsimilarities and differences\b`
+    4. `\bdifferences between\b`
+    5. `\bsimilarities between\b`
+    6. `\bhow (?:does|do|did|is|are|was|were)\b.+\bdiffer from\b`
+    *(Note: bare `"versus"` is intentionally excluded so factual metric-modifier questions like Q15's `"HypoPG estimates versus sample-based estimates"` do not trigger unnecessary extra LLM calls. Confirmed `0/20` triggers on `eval/questions.json`, and `Q3` only on dev `eval/story_questions.json`.)*
+  - **Exact splitter prompt (`DECOMPOSE_PROMPT`, `temperature=0`):**
+    > `Split this comparison or multi-entity question into 2 to 3 short, self-contained search queries — one focused on each subject's actions, deception, warnings, and outcomes. Respond ONLY with a JSON array of 2 to 3 strings, e.g. ["q1", "q2"].`
+  - **Merge & cap policy:** Retrieve `top_k` per sub-query (scoped to `source_file` if provided), merge round-robin deduplicating by `(source, page, chunk_index)`, cap total context at `DECOMPOSE_MAX_CHUNKS = 8` chunks, then `generate.py` applies Exp 1 chronological ordering + overlap dedupe.
+  - **Failure fallback:** If `GROQ_API_KEY` is missing, the splitter errors, times out, returns `429` (`RateLimitError`), or returns invalid/insufficient JSON (`<2` non-empty strings), log a warning (no secrets) and fall back silently to normal single-query `retrieve_chunks()`.
+
 ## In Progress
 - [2026-12-26] Narrative-fix stopped at `remaining_rpd=13` (`3` usable above 10-call buffer, `reset=20h38m24s`). Exp 2 was rejected (`2/12` vs Exp 1 `3/12`). Remaining queue:
   - **Day 3 (`65` calls, fits 100 RPD w/ 10 buffer):** Step 5 final candidate on dev (`25` calls, e.g. Exp 1 + Q3 comparison-only decomposition `@8`, optionally with tighter rule test) + 20-Q factual `--judge` regression (`40` calls).
