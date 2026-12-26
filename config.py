@@ -23,6 +23,11 @@ COLLECTION_NAME = "documents"
 # that balance speed and semantic quality for a portfolio RAG system.
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 
+# Embedding runtime backend: "torch" (default, sentence-transformers) or "onnx"
+# (chromadb's built-in ONNXMiniLM_L6_V2, ~59% less RSS for 512 MB hosts).
+EMBEDDING_BACKEND = os.getenv("EMBEDDING_BACKEND", "torch").strip().lower()
+INDEX_BATCH_SIZE = 16
+
 # Groq retired llama-3.3-70b-versatile in Aug 2026. Keeping LLM_MODEL here and
 # overridable via .env lets us swap models without touching code.
 LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")

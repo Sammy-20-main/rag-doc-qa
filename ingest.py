@@ -1,6 +1,8 @@
 """PDF ingestion pipeline: extract text, chunk it, embed it, and upsert.
 
-Separated from the CLI so FastAPI can call ingest_pdf() directly later.
+Separated from the CLI so FastAPI can call ingest_pdf() directly.
+Supports EMBEDDING_BACKEND=torch (default) or onnx with lazy imports so the
+onnx path never imports torch or sentence_transformers.
 """
 
 from collections import Counter
@@ -8,30 +10,76 @@ from pathlib import Path
 import re
 import chromadb
 from pypdf import PdfReader
-from sentence_transformers import SentenceTransformer
 import config
 
-_embedder: SentenceTransformer | None = None
+_embedders: dict[str, object] = {}
 
 
-def get_embedder() -> SentenceTransformer:
-    """Cache and reuse the embedding model so it loads only once."""
-    global _embedder
-    if _embedder is None:
-        _embedder = SentenceTransformer(config.EMBEDDING_MODEL)
-    return _embedder
+def _resolve_backend(backend: str | None = None) -> str:
+    selected = (config.EMBEDDING_BACKEND if backend is None else backend).strip().lower()
+    if selected not in {"torch", "onnx"}:
+        raise ValueError(f"Unsupported EMBEDDING_BACKEND='{selected}'. Use 'torch' or 'onnx'.")
+    return selected
 
 
-def get_collection() -> chromadb.Collection:
+class _OnnxEmbedder:
+    """Thin adapter around Chroma's ONNXMiniLM_L6_V2 matching .encode()."""
+
+    def __init__(self):
+        # Lazy imports keep torch/sentence_transformers completely unloaded in onnx mode.
+        import numpy as np
+        from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
+
+        self._np = np
+        self._ef = ONNXMiniLM_L6_V2()
+
+    def encode(self, texts: list[str], show_progress_bar: bool = False):
+        del show_progress_bar
+        return self._np.asarray(self._ef(texts), dtype=self._np.float32)
+
+
+def get_embedder(backend: str | None = None):
+    """Cache and reuse the embedding model per backend so it loads only once."""
+    selected = _resolve_backend(backend)
+    if selected not in _embedders:
+        if selected == "onnx":
+            _embedders[selected] = _OnnxEmbedder()
+        else:
+            # Lazy import so EMBEDDING_BACKEND=onnx never touches torch or sentence_transformers.
+            from sentence_transformers import SentenceTransformer
+
+            _embedders[selected] = SentenceTransformer(config.EMBEDDING_MODEL)
+    return _embedders[selected]
+
+
+def _verify_collection_backend(collection: chromadb.Collection, expected_backend: str) -> None:
+    """Fail loudly if a non-empty index was built with a different embedding backend."""
+    if collection.count() == 0:
+        return
+    meta = collection.metadata or {}
+    # Legacy indexes created before this tag was stored were built with torch.
+    stored = meta.get("embedding_backend", "torch")
+    if stored != expected_backend:
+        raise RuntimeError(
+            f"Collection '{config.COLLECTION_NAME}' was built with embedding_backend='{stored}', "
+            f"but EMBEDDING_BACKEND='{expected_backend}'. Rebuild the index before mixing backends."
+        )
+
+
+def get_collection(backend: str | None = None) -> chromadb.Collection:
     """Open the persistent ChromaDB collection configured for cosine distance.
 
     ChromaDB defaults to squared L2 distance. Explicitly setting hnsw:space
-    to 'cosine' matches how sentence-transformers models are trained.
+    to 'cosine' matches how all-MiniLM-L6-v2 is trained.
     """
+    selected = _resolve_backend(backend)
     client = chromadb.PersistentClient(path=config.CHROMA_PATH)
-    return client.get_or_create_collection(
-        name=config.COLLECTION_NAME, metadata={"hnsw:space": "cosine"}
+    collection = client.get_or_create_collection(
+        name=config.COLLECTION_NAME,
+        metadata={"hnsw:space": "cosine", "embedding_backend": selected},
     )
+    _verify_collection_backend(collection, selected)
+    return collection
 
 
 def chunk_text(text: str, size: int = config.CHUNK_SIZE, overlap: int = config.CHUNK_OVERLAP) -> list[str]:
@@ -88,7 +136,7 @@ def strip_repeated_headers_footers(pages_text: list[str]) -> list[str]:
 
 
 def ingest_pdf(pdf_path: str | Path) -> int:
-    """Read a PDF page by page, embed its chunks, and upsert into ChromaDB."""
+    """Read a PDF page by page, embed its chunks in batches of 16, and upsert into ChromaDB."""
     path = Path(pdf_path)
     if not path.is_file():
         raise FileNotFoundError(f"PDF not found: {path}")
@@ -106,8 +154,12 @@ def ingest_pdf(pdf_path: str | Path) -> int:
     if not texts:
         return 0
     # Compute embeddings BEFORE deleting old chunks so the window between
-    # delete and upsert is just the two fast DB writes.
-    embeddings = get_embedder().encode(texts, show_progress_bar=False).tolist()
+    # delete and upsert is just the two fast DB writes. Batch by 16 to cap peak RAM.
+    embedder = get_embedder()
+    batch_size = config.INDEX_BATCH_SIZE
+    embeddings = []
+    for i in range(0, len(texts), batch_size):
+        embeddings.extend(embedder.encode(texts[i : i + batch_size], show_progress_bar=False).tolist())
     collection = get_collection()
     # Delete stale chunks for this filename before upsert so shrunk re-uploads stay clean.
     collection.delete(where={"source": path.name})
