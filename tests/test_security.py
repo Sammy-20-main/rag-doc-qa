@@ -15,7 +15,7 @@ import security
 ADMIN_SECRET = "super-secret-admin-key-987654"
 GROQ_SECRET = "gsk_fake_groq_secret_123456"
 AUTH_SECRET = "Bearer fake-auth-token-55555"
-SAMPLE_PDF = Path("data/RAG_Test_Document.pdf").read_bytes()
+SAMPLE_PDF = Path("demo_docs/RAG_Test_Document.pdf").read_bytes()
 
 
 @pytest.fixture(autouse=True)

@@ -13,7 +13,7 @@ import config
 import ingest
 import retrieve
 
-SAMPLE_PDF = Path("data/RAG_Test_Document.pdf")
+SAMPLE_PDF = Path("demo_docs/RAG_Test_Document.pdf")
 
 
 def test_onnx_path_never_imports_torch_or_sentence_transformers(tmp_path):
@@ -96,12 +96,25 @@ def test_ingest_batches_by_16(tmp_path, monkeypatch):
             seen_batch_sizes.append(len(texts))
             return np.zeros((len(texts), 384), dtype=np.float32)
 
+    class FakePage:
+        def __init__(self, idx):
+            self.idx = idx
+
+        def extract_text(self):
+            # Include >=5 lines so body line is outside the top-2/bottom-2 header/footer zone.
+            return f"hdr a\nhdr b\nUnique synthetic section {self.idx} with sample facts.\nftr a\nftr b"
+
+    class FakeReader:
+        def __init__(self, _path):
+            # 83 distinct pages -> 83 chunks -> expects batches [16, 16, 16, 16, 16, 3].
+            self.pages = [FakePage(i) for i in range(83)]
+
     monkeypatch.setattr(config, "CHROMA_PATH", str(tmp_path / "chroma_batch"))
     monkeypatch.setattr(config, "EMBEDDING_BACKEND", "onnx")
     monkeypatch.setattr(ingest, "get_embedder", lambda backend=None: FakeEmbedder())
-    # RLS paper has 83 chunks -> expects batches [16, 16, 16, 16, 16, 3].
-    pdf_copy = tmp_path / "rls.pdf"
-    shutil.copy2("data/Tuning_as_the_Tenant_-_RLS_index_advisor.pdf", pdf_copy)
+    monkeypatch.setattr(ingest, "PdfReader", FakeReader)
+    pdf_copy = tmp_path / "synthetic_83.pdf"
+    shutil.copy2(SAMPLE_PDF, pdf_copy)
     added = ingest.ingest_pdf(pdf_copy)
     assert added == 83
     assert seen_batch_sizes == [16, 16, 16, 16, 16, 3]
