@@ -1,0 +1,9 @@
+# Lean production dependencies for EMBEDDING_BACKEND=onnx (no torch / sentence-transformers).
+# Exact versions verified >= 14 days old as of 2026-12-26 (uploaded <= 2026-12-12).
+pypdf==7.3.1
+chromadb==1.5.9
+groq==1.7.0
+python-dotenv==1.2.4
+fastapi==0.168.0
+uvicorn==0.56.0
+python-multipart==0.0.34

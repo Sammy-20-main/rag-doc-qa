@@ -22,7 +22,9 @@ eval/
 experiments/
 tests/
 requirements-dev.txt
-requirements-lock.txt
+requirements-torch.txt
+requirements.txt
+.github/
 
 # Frontend & docs (deployed separately as static site)
 frontend/

@@ -1,0 +1,3 @@
+# Optional local PyTorch backend (EMBEDDING_BACKEND=torch, default for local dev).
+-r requirements-onnx.txt
+sentence-transformers==6.3.0

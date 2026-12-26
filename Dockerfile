@@ -1,6 +1,6 @@
 # Production Docker image for the read-only public RAG Document Q&A demo.
-# NOTE: Production dependencies use CPU-only PyTorch from the official CPU index
-# (see requirements.txt; dev tools live in requirements-dev.txt and stay out).
+# Installs ONLY the lean ONNX embedding path (no torch, no sentence-transformers)
+# so runtime RSS stays comfortably inside 512 MB free-tier RAM limits.
 # Before building, place ONLY redistributable PDFs inside demo_docs/ (e.g. RAG_Test_Document.pdf).
 
 FROM python:3.13-slim AS runtime
@@ -9,8 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     HOME=/home/appuser \
-    HF_HOME=/app/.cache/huggingface \
-    SENTENCE_TRANSFORMERS_HOME=/app/.cache/sentence_transformers \
+    EMBEDDING_BACKEND=onnx \
     DATA_DIR=/app/data \
     CHROMA_PATH=/app/chroma_db \
     RATE_LIMIT_DB_PATH=/tmp/rate_limit.db \
@@ -24,40 +23,37 @@ RUN useradd -m -u 1000 appuser
 
 WORKDIR /app
 
-# Install CPU-only PyTorch FIRST (pinned >=14 days old) so sentence-transformers
-# never pulls multi-GB CUDA wheels on Linux.
+# Install pinned production ONNX dependencies only (no torch, no dev tools) and
+# generate a Linux lock file inside the container build environment.
+COPY requirements-onnx.txt ./
 RUN pip install --upgrade pip==26.3.1 \
-    && pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
-
-# Install pinned production dependencies only (no pytest / pip-audit) and capture
-# a true Linux lock file generated inside the container build environment.
-COPY requirements.txt ./
-RUN pip install -r requirements.txt \
+    && pip install -r requirements-onnx.txt \
     && pip freeze > /app/requirements-linux-lock.txt
 
-# Copy only the backend runtime files and demo build script (never .env, eval/, or data/*.pdf).
+# Copy only backend runtime modules and demo build script (never .env, eval/, or data/*.pdf).
 COPY config.py ingest.py retrieve.py generate.py schemas.py security.py app.py ./
 COPY scripts/build_demo_index.py ./scripts/build_demo_index.py
 COPY demo_docs/ ./demo_docs/
 
-# Ensure runtime directories are owned by appuser, then switch to non-root BEFORE
-# baking the embedding model cache and pre-ingested demo ChromaDB index.
-RUN mkdir -p /app/data /app/chroma_db /app/.cache/huggingface /app/.cache/sentence_transformers \
-    && chown -R appuser:appuser /app
+# Ensure runtime and ONNX cache directories are owned by appuser, then switch to non-root
+# BEFORE baking the ONNX model files and pre-ingested demo ChromaDB index.
+RUN mkdir -p /app/data /app/chroma_db /home/appuser/.cache/chroma/onnx_models \
+    && chown -R appuser:appuser /app /home/appuser
 
 USER appuser
 
-# Pre-download all-MiniLM-L6-v2 and build the demo index into /app/chroma_db so
-# container cold starts do zero network model downloads and need no persistent disk.
-RUN python -c "from ingest import get_embedder; get_embedder()" \
+# Pre-download and extract all-MiniLM-L6-v2 ONNX files into /home/appuser/.cache/chroma/onnx_models,
+# remove the redundant .tar.gz archive (~79 MB) after extraction, and build the demo index.
+RUN python -c "from ingest import get_embedder; get_embedder().encode(['warmup'])" \
+    && rm -f /home/appuser/.cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx.tar.gz \
     && python scripts/build_demo_index.py --docs-dir /app/demo_docs --chroma-path /app/chroma_db --reset
 
-# Lock model cache to offline mode at runtime to avoid unnecessary HF Hub calls.
+# Lock Hugging Face Hub off (defensive) — ONNX files are already baked into the image.
 ENV HF_HUB_OFFLINE=1
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import os, urllib.request; p = os.getenv('PORT', '8000'); urllib.request.urlopen(f'http://127.0.0.1:{p}/status', timeout=4).read()" || exit 1
 
 CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000}"]
