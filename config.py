@@ -58,7 +58,18 @@ DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() in {"1", "true", "ye
 # Rate limits for public POST /chat to protect the free-tier Groq quota.
 CHAT_RATE_LIMIT_PER_MIN = int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", "10"))
 CHAT_RATE_LIMIT_PER_DAY = int(os.getenv("CHAT_RATE_LIMIT_PER_DAY", "40"))
-GLOBAL_DAILY_CHAT_LIMIT = int(os.getenv("GLOBAL_DAILY_CHAT_LIMIT", "60"))
+GLOBAL_DAILY_CHAT_LIMIT = int(os.getenv("GLOBAL_DAILY_CHAT_LIMIT", "30"))
+
+# Persist global daily chat count so restarts don't reset the free-tier budget.
+RATE_LIMIT_DB_PATH = Path(os.getenv("RATE_LIMIT_DB_PATH", str(DATA_DIR / "rate_limit.db")))
+
+# Number of trusted reverse proxies sitting directly in front of FastAPI.
+# 0 (default) ignores X-Forwarded-For completely; set to 1 on Render, 2 behind CDN + LB.
+TRUSTED_PROXY_COUNT = max(0, int(os.getenv("TRUSTED_PROXY_COUNT", "0")))
+
+# Throttle brute-force guesses against X-API-Key on admin endpoints.
+ADMIN_MAX_FAILURES = int(os.getenv("ADMIN_MAX_FAILURES", "5"))
+ADMIN_LOCKOUT_SECONDS = int(os.getenv("ADMIN_LOCKOUT_SECONDS", "900"))
 
 # Strict PDF ingestion caps to guard against zip-bomb / huge-text PDFs.
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "100"))

@@ -1,4 +1,4 @@
-"""Security helpers: admin auth, rate limiting, PDF validation, and safe logging.
+"""Security helpers: client IP, admin auth/lockout, rate limiting, PDF checks, logging.
 
 Kept separate from retrieve.py, ingest.py, and generate.py so RAG evaluation
 code stays untouched while public API endpoints are hardened.
@@ -6,13 +6,15 @@ code stays untouched while public API endpoints are hardened.
 
 import hmac
 import io
+import ipaddress
 import logging
 import re
+import sqlite3
 import threading
 import time
 from collections import deque
 from pathlib import Path
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
@@ -30,13 +32,85 @@ _MINUTE_SEC = 60.0
 _DAY_SEC = 86400.0
 
 
+def get_client_ip(request: Request) -> str:
+    """Return the caller IP safely, trusting X-Forwarded-For only from known proxies.
+
+    With TRUSTED_PROXY_COUNT=0 (default), X-Forwarded-For is ignored so clients
+    cannot spoof headers. With N trusted proxies, each proxy appends the peer IP
+    it received from, so the right-most-untrusted entry is hops[-N].
+    """
+    direct = request.client.host if request.client else "unknown"
+    proxy_count = config.TRUSTED_PROXY_COUNT
+    if proxy_count <= 0:
+        return direct
+
+    # Join repeated X-Forwarded-For header lines to block header-splitting tricks.
+    raw_lines = request.headers.getlist("x-forwarded-for")
+    hops = [part.strip() for line in raw_lines for part in line.split(",") if part.strip()]
+    if len(hops) < proxy_count:
+        return direct
+
+    candidate = hops[-proxy_count]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return direct
+
+
 def uploads_enabled() -> bool:
     """Uploads/deletes are enabled only outside demo mode AND when ADMIN_API_KEY is set."""
     return (not config.DEMO_MODE) and bool(config.ADMIN_API_KEY)
 
 
-def require_admin(x_api_key: str | None) -> None:
-    """Enforce constant-time X-API-Key auth; fail closed (403) when disabled."""
+class AdminAuthLimiter:
+    """Per-IP failure tracker that locks out brute-force admin-key guesses."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._failures: dict[str, deque[float]] = {}
+        self._locked_until: dict[str, float] = {}
+
+    def reset(self) -> None:
+        with self._lock:
+            self._failures.clear()
+            self._locked_until.clear()
+
+    def check_locked(self, client_ip: str) -> tuple[bool, int]:
+        now = time.time()
+        with self._lock:
+            until = self._locked_until.get(client_ip, 0.0)
+            if until > now:
+                return True, max(1, int(until - now))
+            if until:
+                self._locked_until.pop(client_ip, None)
+            return False, 0
+
+    def record_failure(self, client_ip: str) -> bool:
+        now = time.time()
+        window_start = now - config.ADMIN_LOCKOUT_SECONDS
+        with self._lock:
+            dq = self._failures.setdefault(client_ip, deque())
+            while dq and dq[0] <= window_start:
+                dq.popleft()
+            dq.append(now)
+            if len(dq) >= config.ADMIN_MAX_FAILURES:
+                self._locked_until[client_ip] = now + config.ADMIN_LOCKOUT_SECONDS
+                dq.clear()
+                logger.warning("Admin auth lockout triggered ip=%s", client_ip)
+                return True
+            return False
+
+    def clear_failures(self, client_ip: str) -> None:
+        with self._lock:
+            self._failures.pop(client_ip, None)
+            self._locked_until.pop(client_ip, None)
+
+
+admin_auth_limiter = AdminAuthLimiter()
+
+
+def require_admin(x_api_key: str | None, client_ip: str = "unknown") -> None:
+    """Enforce constant-time X-API-Key auth with per-IP lockout; fail closed (403)."""
     if config.DEMO_MODE:
         raise HTTPException(
             status_code=403,
@@ -47,9 +121,21 @@ def require_admin(x_api_key: str | None) -> None:
             status_code=403,
             detail="Uploads and deletions are disabled (ADMIN_API_KEY is not configured).",
         )
+
+    locked, retry_after = admin_auth_limiter.check_locked(client_ip)
+    if locked:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed admin authentication attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     # hmac.compare_digest prevents timing attacks on secret comparison.
     if not x_api_key or not hmac.compare_digest(x_api_key, config.ADMIN_API_KEY):
+        admin_auth_limiter.record_failure(client_ip)
         raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key header.")
+
+    admin_auth_limiter.clear_failures(client_ip)
 
 
 def sanitize_pdf_filename(raw_name: str | None) -> str:
@@ -130,37 +216,95 @@ def validate_pdf_bytes(data: bytes, target_name: str, existing_docs: list[dict])
 
 
 class ChatRateLimiter:
-    """Thread-safe in-memory sliding-window limiter (per-IP + global daily budget)."""
+    """Thread-safe sliding-window limiter with SQLite-persisted global daily budget.
 
-    def __init__(self):
+    Per-IP windows stay in memory for simplicity; global daily hits persist to
+    SQLite (wall-clock timestamps) so server restarts cannot reset the quota.
+    Falls back cleanly to in-memory tracking if the DB path is not writable.
+    """
+
+    def __init__(self, db_path: Path | None = None):
         self._lock = threading.Lock()
         self._ip_hits: dict[str, deque[float]] = {}
-        self._global_hits: deque[float] = deque()
+        self._global_mem: deque[float] = deque()
+        self._db_path: Path | None = None
+        self._use_db = False
+        self.set_db_path(config.RATE_LIMIT_DB_PATH if db_path is None else db_path)
 
-    def _prune(self, dq: deque[float], cutoff: float) -> None:
+    def set_db_path(self, db_path: Path | None) -> None:
+        with self._lock:
+            self._db_path = Path(db_path) if db_path is not None else None
+            self._use_db = False
+            if self._db_path is None:
+                return
+            try:
+                self._db_path.parent.mkdir(parents=True, exist_ok=True)
+                with sqlite3.connect(self._db_path, timeout=5) as conn:
+                    conn.execute("CREATE TABLE IF NOT EXISTS global_chat_hits (ts REAL NOT NULL)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_global_hits_ts ON global_chat_hits (ts)")
+                self._use_db = True
+            except (OSError, sqlite3.Error) as exc:
+                logger.warning("Rate-limit DB unavailable (%s); falling back to in-memory.", type(exc).__name__)
+
+    def _prune_mem(self, dq: deque[float], cutoff: float) -> None:
         while dq and dq[0] <= cutoff:
             dq.popleft()
+
+    def _load_global_hits(self, cutoff: float) -> tuple[int, float | None]:
+        """Return (count, oldest_ts) of global hits after cutoff."""
+        if self._use_db and self._db_path is not None:
+            try:
+                with sqlite3.connect(self._db_path, timeout=5) as conn:
+                    conn.execute("DELETE FROM global_chat_hits WHERE ts <= ?", (cutoff,))
+                    row = conn.execute(
+                        "SELECT COUNT(*), MIN(ts) FROM global_chat_hits WHERE ts > ?",
+                        (cutoff,),
+                    ).fetchone()
+                    return int(row[0]), row[1]
+            except (OSError, sqlite3.Error) as exc:
+                logger.warning("Rate-limit DB read failed (%s); switching to in-memory.", type(exc).__name__)
+                self._use_db = False
+        self._prune_mem(self._global_mem, cutoff)
+        return len(self._global_mem), (self._global_mem[0] if self._global_mem else None)
+
+    def _record_global_hit(self, now: float) -> None:
+        if self._use_db and self._db_path is not None:
+            try:
+                with sqlite3.connect(self._db_path, timeout=5) as conn:
+                    conn.execute("INSERT INTO global_chat_hits (ts) VALUES (?)", (now,))
+                return
+            except (OSError, sqlite3.Error) as exc:
+                logger.warning("Rate-limit DB write failed (%s); switching to in-memory.", type(exc).__name__)
+                self._use_db = False
+        self._global_mem.append(now)
 
     def reset(self) -> None:
         with self._lock:
             self._ip_hits.clear()
-            self._global_hits.clear()
+            self._global_mem.clear()
+            if self._use_db and self._db_path is not None:
+                try:
+                    with sqlite3.connect(self._db_path, timeout=5) as conn:
+                        conn.execute("DELETE FROM global_chat_hits")
+                except (OSError, sqlite3.Error):
+                    self._use_db = False
 
     def daily_remaining(self) -> int:
-        now = time.monotonic()
+        now = time.time()
         with self._lock:
-            self._prune(self._global_hits, now - _DAY_SEC)
-            return max(0, config.GLOBAL_DAILY_CHAT_LIMIT - len(self._global_hits))
+            count, _ = self._load_global_hits(now - _DAY_SEC)
+            return max(0, config.GLOBAL_DAILY_CHAT_LIMIT - count)
 
     def check_and_record(self, client_ip: str) -> tuple[bool, int, str]:
-        now = time.monotonic()
+        now = time.time()
         with self._lock:
-            self._prune(self._global_hits, now - _DAY_SEC)
+            global_count, global_oldest = self._load_global_hits(now - _DAY_SEC)
             ip_dq = self._ip_hits.setdefault(client_ip, deque())
-            self._prune(ip_dq, now - _DAY_SEC)
+            self._prune_mem(ip_dq, now - _DAY_SEC)
 
-            if len(self._global_hits) >= config.GLOBAL_DAILY_CHAT_LIMIT:
-                retry = max(1, int(self._global_hits[0] + _DAY_SEC - now))
+            if global_count >= config.GLOBAL_DAILY_CHAT_LIMIT:
+                oldest = global_oldest if global_oldest is not None else now
+                retry = max(1, int(oldest + _DAY_SEC - now))
                 return False, retry, "Global daily chat limit reached. Please try again later."
 
             min_hits = [t for t in ip_dq if t > now - _MINUTE_SEC]
@@ -172,7 +316,7 @@ class ChatRateLimiter:
                 retry = max(1, int(ip_dq[0] + _DAY_SEC - now))
                 return False, retry, "Daily chat limit reached for your IP. Please try again tomorrow."
 
-            self._global_hits.append(now)
+            self._record_global_hit(now)
             ip_dq.append(now)
             return True, 0, ""
 

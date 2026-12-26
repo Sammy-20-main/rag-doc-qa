@@ -22,6 +22,7 @@ from schemas import (
     UploadResponse,
 )
 from security import (
+    get_client_ip,
     logger,
     rate_limiter,
     require_admin,
@@ -55,7 +56,7 @@ app.add_middleware(
 @app.middleware("http")
 async def safe_request_log(request: Request, call_next):
     """Log method, path, IP, and status — NEVER Authorization, X-API-Key, or secrets."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     response = await call_next(request)
     logger.info("%s %s ip=%s status=%s", request.method, request.url.path, client_ip, response.status_code)
     return response
@@ -80,8 +81,8 @@ def get_status():
 
 # Plain def (not async def) so FastAPI runs blocking PDF/embedding work in a threadpool.
 @app.post("/upload", response_model=UploadResponse)
-def upload_pdf(file: UploadFile = File(...), x_api_key: str | None = Header(default=None)):
-    require_admin(x_api_key)
+def upload_pdf(request: Request, file: UploadFile = File(...), x_api_key: str | None = Header(default=None)):
+    require_admin(x_api_key, get_client_ip(request))
     safe_name = sanitize_pdf_filename(file.filename)
 
     # Read at most MAX_UPLOAD_BYTES + 1 so oversized uploads fail without loading all into RAM.
@@ -115,7 +116,7 @@ def chat(req: ChatRequest, request: Request):
     if not question:
         raise HTTPException(status_code=400, detail="Question cannot be blank.")
 
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     allowed, retry_after, reason = rate_limiter.check_and_record(client_ip)
     if not allowed:
         return JSONResponse(
@@ -161,8 +162,8 @@ def get_documents():
 
 # Plain def (not async def) because ChromaDB deletion and file unlink are blocking I/O.
 @app.delete("/documents/{file}", response_model=DeleteResponse)
-def remove_document(file: str, x_api_key: str | None = Header(default=None)):
-    require_admin(x_api_key)
+def remove_document(file: str, request: Request, x_api_key: str | None = Header(default=None)):
+    require_admin(x_api_key, get_client_ip(request))
     safe_name = sanitize_pdf_filename(file)
     chunks_deleted, removed_file = delete_document(safe_name)
     if chunks_deleted == 0 and not removed_file:

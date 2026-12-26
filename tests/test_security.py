@@ -20,15 +20,21 @@ SAMPLE_PDF = Path("data/RAG_Test_Document.pdf").read_bytes()
 
 @pytest.fixture(autouse=True)
 def reset_state(monkeypatch, tmp_path):
-    """Isolate config, DATA_DIR, rate limiter, and mock embedder/DB/LLM per test."""
+    """Isolate config, DATA_DIR, rate limiter DB, auth lockout, and mocks per test."""
+    monkeypatch.setattr(config, "RATE_LIMIT_DB_PATH", tmp_path / "rate_limit.db")
+    security.rate_limiter.set_db_path(tmp_path / "rate_limit.db")
     security.rate_limiter.reset()
+    security.admin_auth_limiter.reset()
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 0)
+    monkeypatch.setattr(config, "ADMIN_MAX_FAILURES", 5)
+    monkeypatch.setattr(config, "ADMIN_LOCKOUT_SECONDS", 900)
     monkeypatch.setattr(config, "ADMIN_API_KEY", ADMIN_SECRET)
     monkeypatch.setattr(config, "GROQ_API_KEY", GROQ_SECRET)
     monkeypatch.setattr(config, "DEMO_MODE", False)
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_MIN", 10)
     monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_DAY", 40)
-    monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 60)
+    monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 30)
     monkeypatch.setattr(config, "MAX_UPLOAD_BYTES", 20 * 1024 * 1024)
     monkeypatch.setattr(config, "MAX_PDF_PAGES", 100)
     monkeypatch.setattr(config, "MAX_EXTRACTED_CHARS", 300_000)
@@ -94,11 +100,11 @@ def test_auth_missing_wrong_correct_key(client):
 def test_public_endpoints_and_status_decrement(client):
     assert client.get("/documents").status_code == 200
     before = client.get("/status").json()
-    assert before == {"uploads_enabled": True, "daily_remaining": 60, "demo_mode": False}
+    assert before == {"uploads_enabled": True, "daily_remaining": 30, "demo_mode": False}
     r_chat = client.post("/chat", json={"question": "Hello?"})
     assert r_chat.status_code == 200
     assert r_chat.json()["answer"].startswith("Mocked answer")
-    assert client.get("/status").json()["daily_remaining"] == 59
+    assert client.get("/status").json()["daily_remaining"] == 29
 
 
 def test_per_ip_minute_rate_limit(client, monkeypatch):
@@ -225,3 +231,95 @@ def test_secrets_and_auth_headers_never_logged(client, caplog):
 
 def test_cors_has_no_wildcard():
     assert "*" not in config.ALLOWED_ORIGINS
+
+
+def test_default_demo_global_budget_is_30():
+    # Verify module-level default matches demo hardening expectation when env var unset.
+    assert config.GLOBAL_DAILY_CHAT_LIMIT == 30
+
+
+def test_proxy_xff_ignored_when_trusted_proxy_count_is_zero(client, monkeypatch):
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 0)
+    monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_MIN", 2)
+    # Spoofing a fresh X-Forwarded-For on every request must NOT bypass the limit.
+    assert client.post("/chat", headers={"X-Forwarded-For": "1.1.1.1"}, json={"question": "q1"}).status_code == 200
+    assert client.post("/chat", headers={"X-Forwarded-For": "2.2.2.2"}, json={"question": "q2"}).status_code == 200
+    r3 = client.post("/chat", headers={"X-Forwarded-For": "3.3.3.3"}, json={"question": "q3"})
+    assert r3.status_code == 429
+
+
+def test_proxy_xff_uses_rightmost_untrusted_ip(client, monkeypatch):
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 1)
+    monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_MIN", 2)
+    # Spoofed left-most IP changes each time, but right-most hop (203.0.113.10) stays the same.
+    assert client.post("/chat", headers={"X-Forwarded-For": "1.1.1.1, 203.0.113.10"}, json={"question": "q1"}).status_code == 200
+    assert client.post("/chat", headers={"X-Forwarded-For": "9.9.9.9, 203.0.113.10"}, json={"question": "q2"}).status_code == 200
+    r3 = client.post("/chat", headers={"X-Forwarded-For": "8.8.8.8, 203.0.113.10"}, json={"question": "q3"})
+    assert r3.status_code == 429
+    # A different real client behind the same proxy gets its own bucket.
+    r_other = client.post("/chat", headers={"X-Forwarded-For": "8.8.8.8, 203.0.113.99"}, json={"question": "q4"})
+    assert r_other.status_code == 200
+
+
+def test_proxy_two_hops_and_short_header_fallback(client, monkeypatch):
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 2)
+    monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_MIN", 1)
+    # With 2 trusted proxies: [spoofed, real_client, proxy1] -> picks real_client.
+    r1 = client.post("/chat", headers={"X-Forwarded-For": "5.5.5.5, 198.51.100.7, 10.0.0.2"}, json={"question": "q1"})
+    r2 = client.post("/chat", headers={"X-Forwarded-For": "6.6.6.6, 198.51.100.7, 10.0.0.3"}, json={"question": "q2"})
+    assert r1.status_code == 200
+    assert r2.status_code == 429
+    # Short header (< TRUSTED_PROXY_COUNT) ignores XFF and falls back to direct client.
+    r_short1 = client.post("/chat", headers={"X-Forwarded-For": "7.7.7.7"}, json={"question": "q3"})
+    r_short2 = client.post("/chat", headers={"X-Forwarded-For": "8.8.8.8"}, json={"question": "q4"})
+    assert r_short1.status_code == 200
+    assert r_short2.status_code == 429
+
+
+def test_global_daily_counter_persists_across_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 3)
+    db_file = tmp_path / "persisted.db"
+    first = security.ChatRateLimiter(db_path=db_file)
+    assert first.check_and_record("1.2.3.4")[0] is True
+    assert first.check_and_record("5.6.7.8")[0] is True
+    assert first.daily_remaining() == 1
+
+    # Simulate process restart with a fresh limiter instance pointing at the same SQLite file.
+    restarted = security.ChatRateLimiter(db_path=db_file)
+    assert restarted.daily_remaining() == 1
+    assert restarted.check_and_record("9.9.9.9")[0] is True
+    allowed, retry_after, _ = restarted.check_and_record("10.10.10.10")
+    assert allowed is False
+    assert retry_after >= 1
+
+
+def test_global_daily_counter_falls_back_to_memory_if_unwritable(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 2)
+    # A regular file path used as a parent directory fails mkdir/connect cross-platform.
+    blocker = tmp_path / "not_a_dir"
+    blocker.write_text("file", encoding="utf-8")
+    limiter = security.ChatRateLimiter(db_path=blocker / "rate_limit.db")
+    assert limiter._use_db is False
+    assert limiter.check_and_record("1.2.3.4")[0] is True
+    assert limiter.check_and_record("1.2.3.4")[0] is True
+    assert limiter.check_and_record("1.2.3.4")[0] is False
+
+
+def test_admin_auth_lockout_after_five_failures_per_ip(client, monkeypatch):
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 1)
+    monkeypatch.setattr(config, "ADMIN_MAX_FAILURES", 5)
+    monkeypatch.setattr(config, "ADMIN_LOCKOUT_SECONDS", 900)
+    bad = {"X-API-Key": "wrong-key", "X-Forwarded-For": "203.0.113.50"}
+    good = {"X-API-Key": ADMIN_SECRET, "X-Forwarded-For": "203.0.113.50"}
+    other_ip_good = {"X-API-Key": ADMIN_SECRET, "X-Forwarded-For": "203.0.113.51"}
+
+    for _ in range(5):
+        assert client.delete("/documents/sample.pdf", headers=bad).status_code == 401
+
+    # 6th attempt is locked out with 429 + Retry-After, even with the correct key.
+    locked_resp = client.delete("/documents/sample.pdf", headers=good)
+    assert locked_resp.status_code == 429
+    assert int(locked_resp.headers["Retry-After"]) >= 800
+
+    # Another IP is unaffected.
+    assert client.delete("/documents/sample.pdf", headers=other_ip_good).status_code == 200

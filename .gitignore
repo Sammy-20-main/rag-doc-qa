@@ -5,9 +5,11 @@
 venv/
 .venv/
 
-# Local vector database and user PDFs should not bloat the repo
+# Local vector database, user PDFs, and persisted rate-limit counter
 chroma_db/
 data/*.pdf
+data/rate_limit.*
+data/*.db*
 
 # Copyrighted story booklet passages/questions used for local diagnosis only
 eval/story_debug.json
@@ -20,3 +22,8 @@ eval/results_story_*.json
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Playwright run outputs (curated README screenshots live in docs/screenshots/)
+frontend/e2e/screenshots/
+test-results/
+frontend/test-results/
