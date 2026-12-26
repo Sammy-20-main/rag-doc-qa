@@ -1,5 +1,9 @@
 # Lean production dependencies for EMBEDDING_BACKEND=onnx (no torch / sentence-transformers).
 # Exact versions verified >= 14 days old as of 2026-12-26 (uploaded <= 2026-12-12).
+# Pin transitive ONNX/tokenizer versions: newer tokenizers removed enable_truncation
+# required by chromadb 1.5.9's ONNXMiniLM_L6_V2.
+onnxruntime==1.32.0
+tokenizers==0.23.3
 pypdf==7.3.1
 chromadb==1.5.9
 groq==1.7.0
