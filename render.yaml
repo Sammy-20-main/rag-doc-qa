@@ -1,0 +1,35 @@
+# Render Blueprint specification: https://render.com/docs/blueprint-spec
+# Verified 2026-12-26: autoDeployTrigger replaces deprecated autoDeploy.
+services:
+  - type: web
+    name: rag-doc-qa-api
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /status
+    autoDeployTrigger: commit
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      - key: EMBEDDING_BACKEND
+        value: "onnx"
+      - key: GLOBAL_DAILY_CHAT_LIMIT
+        value: "30"
+      - key: CHAT_RATE_LIMIT_PER_DAY
+        value: "40"
+      - key: CHAT_RATE_LIMIT_PER_MIN
+        value: "10"
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: RATE_LIMIT_DB_PATH
+        value: "/tmp/rate_limit.db"
+      # Replace with your exact assigned Cloudflare Pages origin after Step 2 (no trailing slash).
+      - key: ALLOWED_ORIGINS
+        value: "https://rag-doc-qa.pages.dev"
+      # Secrets: sync: false means Render prompts you to paste them in the dashboard (never in git).
+      - key: GROQ_API_KEY
+        sync: false
+      # Optional: leave blank unless temporarily enabling GET /admin/debug/ip for proxy verification.
+      - key: ADMIN_API_KEY
+        sync: false
