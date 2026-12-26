@@ -15,7 +15,8 @@ TIMEOUT = 60  # Render free tier cold wake can take 30-60s.
 
 
 def req(method: str, url: str, headers: dict | None = None, body: bytes | None = None):
-    r = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
+    merged = {"User-Agent": "rag-doc-qa-smoke/1.0", **(headers or {})}
+    r = urllib.request.Request(url, data=body, headers=merged, method=method)
     try:
         with urllib.request.urlopen(r, timeout=TIMEOUT) as resp:
             return resp.status, dict(resp.headers.items()), resp.read().decode("utf-8", "replace")

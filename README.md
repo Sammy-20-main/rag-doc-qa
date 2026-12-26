@@ -1,10 +1,12 @@
 # RAG Document Q&A
 
+[![CI & 512 MB Container Validation](https://github.com/Sammy-20-main/rag-doc-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/Sammy-20-main/rag-doc-qa/actions/workflows/ci.yml)
+
 Upload PDFs, ask questions, and get grounded answers with clickable page citations. Built with **FastAPI**, **ChromaDB** (`cosine`), local **`all-MiniLM-L6-v2`** embeddings (dual **PyTorch / ONNX** backend), **Groq** generation (`openai/gpt-oss-120b`), and a **React + Vite** UI with zero component libraries.
 
 ![Answer with expandable sources tray and clickable citation chips](docs/screenshots/02-answer-sources.png)
 
-> **Live Demo:** `[TODO]` *(Free-tier backend sleeps after 15 min idle — the first request may take about a minute to wake up.)*
+> **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) *(Free-tier backend sleeps after 15 min idle — the first request may take about a minute to wake up.)*
 
 More views: [empty state](docs/screenshots/01-empty-state.png) · [mobile chat](docs/screenshots/03-mobile-chat.png) · [mobile drawer](docs/screenshots/04-mobile-drawer.png) · [read-only demo mode](docs/screenshots/05-demo-mode-readonly.png)
 

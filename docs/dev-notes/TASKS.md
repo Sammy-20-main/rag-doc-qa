@@ -119,6 +119,13 @@
   - Audited earlier public repo (27 files, 7 commits, 0 `.env`, 0 `*.pdf`, 0 real secrets); visibility subsequently changed to `PRIVATE` on `2026-12-27`.
   - **Green CI run `51974230986` (`c2171f9`):** `gitleaks` PASS (`15s`), `pytest` PASS (`46/46` in `5.84s`), `docker-512m` PASS (`1m46s`, image `249.4 MiB`, `PORT=10000` single worker `196.2 MiB`, cold start `2,172 ms`, warm-up `239.9 ms`, warmed idle `190.4 MiB`, `FIRST_CHAT_MS=157.9 ms`, post-load `245.7 MiB`, kernel cgroup `memory.peak` `251.3 MiB / 512 MiB`, `OOMKilled=false`).
 
+- [2026-12-27] **Live deployment complete (`0` Groq calls):**
+  - Disabled `/docs`, `/redoc`, and `/openapi.json` when `DEMO_MODE=true` (`52c331e`, `pytest 47/47`, CI `52004798721` green).
+  - **Render Free (`rag-doc-qa-api`):** Deployed via Blueprint to `https://rag-doc-qa-api-9cbp.onrender.com` (Render appended `-9cbp`; `1m 12s` build, warm-up `5,990.3 ms`, `/status` healthy, `ADMIN_API_KEY` unset). Updated `frontend/public/_headers` (`connect-src`) and `tests/test_url_consistency.py` (`bc03428`) while keeping Blueprint `name: rag-doc-qa-api` unchanged.
+  - **Cloudflare Pages Free (`rag-doc-qa`):** Deployed via legacy Pages Git workflow to `https://rag-doc-qa.pages.dev` (`frontend`, `npm run build`, `dist`, `NODE_VERSION=22`, `VITE_API_URL=https://rag-doc-qa-api-9cbp.onrender.com`).
+  - **Smoke & security verification:** Added `User-Agent: rag-doc-qa-smoke/1.0` to `scripts/smoke_live.py` (Cloudflare rejects default `Python-urllib` with error `1010`). `smoke_live.py --skip-chat` **`8/8` PASS** (`34 s` incl. wake; warm `/status` `564 ms`, `daily_remaining=30`), `/docs`+`/redoc`+`/openapi.json` `404`, multipart `/upload` & `DELETE` & `/admin/debug/ip` `403`, evil-origin CORS `400`, FE CSP/security headers verified, live bundle contains `-9cbp.onrender.com`.
+  - Updated `README.md` with live Pages URL and CI badge, and recorded deployment metrics in `docs/NUMBERS.md`.
+
 ## In Progress
 - [2026-12-26] Narrative-fix Steps 4–6 paused at `remaining_rpd=13` (`3` usable above 10-call buffer): Q3 decomposition test (`11` calls), held-out story run (`~66–69` calls -> `eval/results_story_after.json`), and `docs/FINDINGS.md`.
 

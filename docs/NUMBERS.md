@@ -43,7 +43,7 @@ Every headline number in [README.md](../README.md) traced to its source artifact
 
 ## 4. Pending / Unmeasured Items
 
-- **Live deployment URL & smoke metrics:** `[TODO]` (not yet deployed).
+- **Live deployment & smoke metrics (`2026-12-27`, `0` Groq calls):** Frontend [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev), backend `https://rag-doc-qa-api-9cbp.onrender.com` (Render deploy `1m 12s`, embedder warm-up `5,990.3 ms` on `0.1 vCPU`, initial `smoke_live.py --skip-chat` including wake `34 s`, warm `/status` `564 ms`, `8/8` smoke passed, `/docs`+`/redoc`+`/openapi.json` `404`, multipart `/upload` & `DELETE` & `/admin/debug/ip` `403`, evil-origin CORS `400`). *(Phone proxy check still pending user.)*
 - **Q3 comparison decomposition (10-run raw-answer test):** `[TODO]` (paused at Groq daily quota buffer).
 - **Held-out narrative story results (`after` config):** `[TODO]` (paused at Groq daily quota buffer).
 - **Blind unseen set (`eval/questions_unseen.json`):** Template only (`10` blank entries); not yet populated.
