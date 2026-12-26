@@ -374,3 +374,21 @@ def test_admin_debug_ip_auth_demo_mode_and_no_key_logging(client, monkeypatch, c
     }
     assert ADMIN_SECRET not in caplog.text
     assert "X-API-Key" not in caplog.text
+
+
+def test_docs_disabled_in_demo_mode():
+    """In DEMO_MODE=true, /docs, /redoc, and /openapi.json must return 404."""
+    import os
+    import subprocess
+    import sys
+
+    env = os.environ.copy()
+    env["DEMO_MODE"] = "true"
+    code = (
+        "from fastapi.testclient import TestClient; import app as m; "
+        "c = TestClient(m.app); "
+        "assert [c.get(p).status_code for p in ('/docs','/redoc','/openapi.json')] == [404,404,404]; "
+        "print('DOCS_OFF_OK')"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert "DOCS_OFF_OK" in proc.stdout

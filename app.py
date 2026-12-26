@@ -61,7 +61,14 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="RAG Document Q&A API", lifespan=lifespan)
+# Disable interactive API docs/schema in public DEMO_MODE to shrink attack surface.
+app = FastAPI(
+    title="RAG Document Q&A API",
+    lifespan=lifespan,
+    docs_url=None if config.DEMO_MODE else "/docs",
+    redoc_url=None if config.DEMO_MODE else "/redoc",
+    openapi_url=None if config.DEMO_MODE else "/openapi.json",
+)
 
 # Origins come strictly from ALLOWED_ORIGINS (wildcards stripped in config.py).
 app.add_middleware(
