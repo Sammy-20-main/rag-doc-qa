@@ -8,9 +8,17 @@ from pypdf.errors import PdfReadError
 
 import config
 from generate import generate_answer
-from ingest import get_embedder, ingest_pdf, list_documents
+from ingest import delete_document, get_embedder, ingest_pdf, list_documents
 from retrieve import retrieve_chunks
-from schemas import ChatRequest, ChatResponse, DocumentInfo, DocumentsResponse, SourceChunk, UploadResponse
+from schemas import (
+    ChatRequest,
+    ChatResponse,
+    DeleteResponse,
+    DocumentInfo,
+    DocumentsResponse,
+    SourceChunk,
+    UploadResponse,
+)
 
 
 @asynccontextmanager
@@ -69,7 +77,11 @@ def chat(req: ChatRequest):
         raise HTTPException(status_code=400, detail="Question cannot be blank.")
 
     top_k = req.k if req.k is not None else config.TOP_K
-    chunks = retrieve_chunks(question, top_k=top_k)
+    try:
+        chunks = retrieve_chunks(question, top_k=top_k, source_file=req.file)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
     try:
         answer = generate_answer(question, chunks)
     except ValueError as exc:
@@ -87,3 +99,17 @@ def chat(req: ChatRequest):
 def get_documents():
     docs = [DocumentInfo(**d) for d in list_documents()]
     return DocumentsResponse(documents=docs)
+
+
+# Plain def (not async def) because ChromaDB deletion and file unlink are blocking I/O.
+@app.delete("/documents/{file}", response_model=DeleteResponse)
+def remove_document(file: str):
+    safe_name = Path(file).name
+    chunks_deleted, removed_file = delete_document(safe_name)
+    if chunks_deleted == 0 and not removed_file:
+        raise HTTPException(status_code=404, detail=f"Document not found: '{safe_name}'.")
+    return DeleteResponse(
+        file=safe_name,
+        chunks_deleted=chunks_deleted,
+        message="Document deleted successfully.",
+    )

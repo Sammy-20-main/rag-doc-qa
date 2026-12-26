@@ -17,6 +17,7 @@ class ChatRequest(BaseModel):
     # min_length=1 rejects empty strings with a clear 422 validation error.
     question: str = Field(..., min_length=1, description="Question to ask about your PDFs")
     k: int | None = Field(default=None, ge=1, description="Optional override for top-k chunks")
+    file: str | None = Field(default=None, description="Optional PDF filename to scope retrieval")
 
 
 class SourceChunk(BaseModel):
@@ -38,3 +39,9 @@ class DocumentInfo(BaseModel):
 
 class DocumentsResponse(BaseModel):
     documents: list[DocumentInfo]
+
+
+class DeleteResponse(BaseModel):
+    file: str
+    chunks_deleted: int
+    message: str

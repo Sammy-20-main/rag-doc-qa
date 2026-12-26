@@ -73,10 +73,29 @@ def ingest_pdf(pdf_path: str | Path) -> int:
             metadatas.append({"source": path.name, "page": page_num, "chunk_index": idx})
     if not texts:
         return 0
+    # Compute embeddings BEFORE deleting old chunks so the window between
+    # delete and upsert is just the two fast DB writes.
     embeddings = get_embedder().encode(texts, show_progress_bar=False).tolist()
-    # upsert updates existing IDs instead of crashing on duplicates like add() would.
-    get_collection().upsert(ids=ids, documents=texts, embeddings=embeddings, metadatas=metadatas)
+    collection = get_collection()
+    # Delete stale chunks for this filename before upsert so shrunk re-uploads stay clean.
+    collection.delete(where={"source": path.name})
+    collection.upsert(ids=ids, documents=texts, embeddings=embeddings, metadatas=metadatas)
     return len(texts)
+
+
+def delete_document(filename: str) -> tuple[int, bool]:
+    """Delete a document's chunks from ChromaDB and its PDF from data/."""
+    # Path(...).name blocks path-traversal names like ../../secret.
+    safe_name = Path(filename).name
+    collection = get_collection()
+    existing_ids = collection.get(where={"source": safe_name}, include=[])["ids"]
+    if existing_ids:
+        collection.delete(ids=existing_ids)
+    pdf_path = config.DATA_DIR / safe_name
+    removed_file = pdf_path.is_file()
+    if removed_file:
+        pdf_path.unlink()
+    return len(existing_ids), removed_file
 
 
 def list_documents() -> list[dict]:

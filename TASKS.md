@@ -12,9 +12,12 @@
 - [2026-12-23] Built Milestone 2 FastAPI backend (`schemas.py`, `app.py`) with startup model pre-loading via `lifespan`, plain `def` handlers for blocking work, env-driven `ALLOWED_ORIGINS` CORS, 20 MB upload cap (`413`), Pydantic models, and `SourceChunk.text` in `/chat`.
 - [2026-12-23] Installed `fastapi` and `python-multipart` into `venv/` and updated `requirements.txt` and `.env.example`.
 - [2026-12-23] Verified all FastAPI endpoints (`/docs`, `GET /documents`, `POST /upload` valid/non-PDF/oversized, `POST /chat` missing/blank/valid) and `chunk_text()` word boundaries.
+- [2026-12-24] Added document scoping: optional `file` filter in `ChatRequest` / `retrieve_chunks()` (with ChromaDB `where={"source": file}` and `404` for unknown files), `DELETE /documents/{file}` (removes ChromaDB chunks + `data/` PDF), `--file` option in `cli.py ask`.
+- [2026-12-24] Resolved stale-chunks-on-re-upload issue: `ingest_pdf()` now computes embeddings **before** deleting old chunks for that filename and immediately calling `upsert()`.
+- [2026-12-24] Verified unscoped vs. scoped queries on `RAG_Test_Document.pdf` (12 chunks) and `Tuning_as_the_Tenant_-_RLS_index_advisor.pdf` (127 chunks), both `404` cases, and `DELETE /documents/{file}` on a temporary PDF.
 
 ## In Progress
-- None — Milestone 2 is complete. Waiting to start next task after approval.
+- None — document scoping is complete. Waiting for approval on the next task.
 
 ## Next
 - [2026-12-23] Retrieval quality (after Milestone 2):
@@ -26,5 +29,5 @@
 - Milestone 4: Deploy (Render + Vercel) and write `README.md` with architecture diagram.
 
 ## Known Issues
-- [2026-12-23] Re-uploading an edited PDF with the same filename can leave stale chunks in ChromaDB (e.g., if the new version has fewer pages/chunks), because `upsert()` only updates matching IDs and does not delete old ones.
+- [2026-12-24] DELETE and upload endpoints have no auth; add API key or per-user collections before public deployment.
 - [2026-12-23] `sentence-transformers` logs a harmless Hugging Face Hub warning when no `HF_TOKEN` is set; can optionally set `HF_HUB_OFFLINE=1` after the first download.

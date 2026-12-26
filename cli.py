@@ -7,9 +7,10 @@ from ingest import ingest_pdf
 from retrieve import retrieve_chunks
 
 
-def run_qa_loop(top_k: int, verbose: bool = False) -> None:
+def run_qa_loop(top_k: int, verbose: bool = False, source_file: str | None = None) -> None:
     """Prompt the user for questions until they type 'exit' or 'quit'."""
-    print(f"RAG Q&A ready (top_k={top_k}, model={config.LLM_MODEL}). Type 'exit' to quit.")
+    scope = f", file={source_file}" if source_file else ""
+    print(f"RAG Q&A ready (top_k={top_k}{scope}, model={config.LLM_MODEL}). Type 'exit' to quit.")
     while True:
         try:
             question = input("\nQuestion: ").strip()
@@ -21,7 +22,11 @@ def run_qa_loop(top_k: int, verbose: bool = False) -> None:
         if question.lower() in {"exit", "quit"}:
             break
 
-        chunks = retrieve_chunks(question, top_k=top_k)
+        try:
+            chunks = retrieve_chunks(question, top_k=top_k, source_file=source_file)
+        except FileNotFoundError as exc:
+            print(f"Error: {exc}")
+            continue
         # Printing retrieved sources makes it easy to debug retrieval vs. LLM quality.
         print("\n--- Retrieved Sources ---")
         for c in chunks:
@@ -44,13 +49,14 @@ def main() -> None:
     ask_cmd = subparsers.add_parser("ask", help="Ask questions against ingested PDFs")
     ask_cmd.add_argument("--k", type=int, default=config.TOP_K, help="Number of chunks to retrieve")
     ask_cmd.add_argument("--verbose", action="store_true", help="Print full text of retrieved chunks")
+    ask_cmd.add_argument("--file", default=None, help="Optional PDF filename to scope retrieval")
 
     args = parser.parse_args()
     if args.command == "ingest":
         count = ingest_pdf(args.pdf_path)
         print(f"Upserted {count} chunks from '{args.pdf_path}' into ChromaDB (cosine).")
     elif args.command == "ask":
-        run_qa_loop(args.k, verbose=args.verbose)
+        run_qa_loop(args.k, verbose=args.verbose, source_file=args.file)
 
 
 if __name__ == "__main__":
