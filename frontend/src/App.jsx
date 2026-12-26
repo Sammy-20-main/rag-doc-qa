@@ -22,16 +22,8 @@ export default function App() {
   const [status, setStatus] = useState({ uploads_enabled: false, daily_remaining: null, demo_mode: true });
   // Admin key lives strictly in React state (never localStorage or sessionStorage).
   const [adminKey, setAdminKey] = useState("");
-
-  const loadStatus = useCallback(async () => {
-    try {
-      const s = await getStatus();
-      setStatus(s);
-    } catch {
-      // Keep safe read-only default if /status cannot be reached.
-      setStatus((prev) => ({ ...prev, uploads_enabled: false }));
-    }
-  }, []);
+  // Wake-up banner for sleeping free-tier servers (>3s or network retry during cold start).
+  const [serverWaking, setServerWaking] = useState(false);
 
   const loadDocuments = useCallback(async () => {
     setLoadingDocs(true);
@@ -46,10 +38,61 @@ export default function App() {
     }
   }, []);
 
+  const loadStatus = useCallback(async () => {
+    try {
+      const s = await getStatus();
+      setStatus(s);
+      setServerWaking(false);
+      return true;
+    } catch {
+      // Keep safe read-only default if /status cannot be reached.
+      setStatus((prev) => ({ ...prev, uploads_enabled: false }));
+      return false;
+    }
+  }, []);
+
   useEffect(() => {
-    loadStatus();
+    let cancelled = false;
+    let retryTimer = null;
+    let attempts = 0;
+    const maxRetries = 12;
+
+    const wakeTimer = setTimeout(() => {
+      if (!cancelled) setServerWaking(true);
+    }, 3000);
+
+    async function pollStatus() {
+      try {
+        const s = await getStatus();
+        if (cancelled) return;
+        clearTimeout(wakeTimer);
+        setStatus(s);
+        setServerWaking(false);
+        // If docs failed during cold wake, refresh them once the server responds.
+        if (attempts > 0) loadDocuments();
+      } catch (err) {
+        if (cancelled) return;
+        setStatus((prev) => ({ ...prev, uploads_enabled: false }));
+        if (err?.isNetworkError && attempts < maxRetries) {
+          attempts += 1;
+          setServerWaking(true);
+          const delayMs = Math.min(2000 + attempts * 1000, 6000);
+          retryTimer = setTimeout(pollStatus, delayMs);
+        } else {
+          clearTimeout(wakeTimer);
+          setServerWaking(false);
+        }
+      }
+    }
+
+    pollStatus();
     loadDocuments();
-  }, [loadStatus, loadDocuments]);
+    return () => {
+      cancelled = true;
+      clearTimeout(wakeTimer);
+      clearTimeout(retryTimer);
+    };
+  }, [loadDocuments]);
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -154,11 +197,19 @@ export default function App() {
           )}
         </header>
 
+        {serverWaking && (
+          <div className="wake-banner" role="status" aria-live="polite">
+            Waking up the free server… this can take about a minute after idle.
+          </div>
+        )}
+
         <ChatPanel
           messages={messages}
           sending={sending}
           hasDocuments={documents.length > 0}
           dailyRemaining={status.daily_remaining}
+          demoMode={status.demo_mode}
+          documents={documents}
           onPickPrompt={handleSend}
         />
 

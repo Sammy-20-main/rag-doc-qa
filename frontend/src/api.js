@@ -39,8 +39,10 @@ async function request(path, options = {}) {
   try {
     res = await fetch(`${API_BASE}${path}`, options);
   } catch {
-    // fetch throws TypeError when the backend is stopped or blocked by CORS.
-    throw new Error(`Could not reach the backend at ${API_BASE}. Is uvicorn running?`);
+    // fetch throws TypeError when the backend is stopped, waking, or blocked by CORS.
+    const err = new Error(`Could not reach the backend at ${API_BASE}. Is uvicorn running?`);
+    err.isNetworkError = true;
+    throw err;
   }
   const data = await parseJsonSafe(res);
   if (!res.ok) {

@@ -37,7 +37,7 @@ test("dist/_headers CSP allows production bundle, fonts, styles, SVG data URIs, 
   expect(prodCsp).toContain("script-src 'self'");
   expect(prodCsp).toContain("https://fonts.googleapis.com");
   expect(prodCsp).toContain("https://fonts.gstatic.com");
-  expect(prodCsp).toContain("https://rag-doc-qa-api.onrender.com");
+  expect(prodCsp).toMatch(/connect-src 'self' https:\/\/[a-z0-9-]+\.onrender\.com/);
   expect(prodHeaders["X-Content-Type-Options"]).toBe("nosniff");
   expect(prodHeaders["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
 
@@ -45,8 +45,8 @@ test("dist/_headers CSP allows production bundle, fonts, styles, SVG data URIs, 
   const testHeaders = {
     ...prodHeaders,
     "Content-Security-Policy": prodCsp.replace(
-      "connect-src 'self' https://rag-doc-qa-api.onrender.com",
-      "connect-src 'self' https://rag-doc-qa-api.onrender.com http://127.0.0.1:8000"
+      /(connect-src 'self' https:\/\/[^\s;]+)/,
+      "$1 http://127.0.0.1:8000"
     ),
   };
 

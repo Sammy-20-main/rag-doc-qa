@@ -98,6 +98,19 @@
   font-weight: 600;
 }
 
+/* Solid high-contrast wake-up strip for sleeping free-tier backends (15+:1 contrast). */
+.wake-banner {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  background: #ffe600;
+  color: #14061c;
+  border-bottom: 3px solid #14061c;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 .progress-wrap {
   width: 100%;
   display: flex;

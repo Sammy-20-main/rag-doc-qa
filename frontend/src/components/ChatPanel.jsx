@@ -8,6 +8,31 @@ const STARTER_PROMPTS = [
   "What limitations or open questions are discussed?",
 ];
 
+// Env-overridable demo prompts (JSON array or pipe-separated). Defaults apply ONLY
+// in read-only demo mode when the synthetic handbook is present.
+const SYNTHETIC_DEMO_PROMPTS = [
+  "What are the Atlas Library opening hours on weekdays and weekends?",
+  "How many books can undergraduate and postgraduate students borrow?",
+  "What expenses are eligible under the Aurora Innovation Grant?",
+  "When does the campus shuttle run between Cedar residence and Orion Hall?",
+];
+
+function parseEnvDemoPrompts(raw) {
+  const txt = (raw || "").trim();
+  if (!txt) return [];
+  if (txt.startsWith("[")) {
+    try {
+      const arr = JSON.parse(txt);
+      return Array.isArray(arr) ? arr.map((s) => String(s).trim()).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+  return txt.split("|").map((s) => s.trim()).filter(Boolean);
+}
+
+const ENV_DEMO_PROMPTS = parseEnvDemoPrompts(import.meta.env.VITE_DEMO_QUESTIONS);
+
 function prefersReducedMotion() {
   return typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -18,11 +43,15 @@ function prefersReducedMotion() {
  * - When a new assistant answer arrives, scrolls the TOP of that answer into view.
  * - When the user sends a message (or thinking starts), scrolls to show the pending state.
  */
-export default function ChatPanel({ messages, sending, hasDocuments, dailyRemaining, onPickPrompt }) {
+export default function ChatPanel({ messages, sending, hasDocuments, dailyRemaining, demoMode, documents = [], onPickPrompt }) {
   const scrollRef = useRef(null);
   const msgRefs = useRef(new Map());
   const prevLenRef = useRef(0);
   const quotaReached = dailyRemaining === 0;
+  const hasSyntheticDemo = documents.some((d) => d.file === "RAG_Test_Document.pdf");
+  const prompts = demoMode
+    ? (ENV_DEMO_PROMPTS.length > 0 ? ENV_DEMO_PROMPTS : (hasSyntheticDemo ? SYNTHETIC_DEMO_PROMPTS : STARTER_PROMPTS))
+    : STARTER_PROMPTS;
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -62,7 +91,7 @@ export default function ChatPanel({ messages, sending, hasDocuments, dailyRemain
             </p>
             {hasDocuments && !quotaReached && (
               <div className="starter-grid">
-                {STARTER_PROMPTS.map((prompt) => (
+                {prompts.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
