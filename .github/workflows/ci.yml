@@ -10,7 +10,7 @@ jobs:
   gitleaks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - name: Scan full git history for secrets with gitleaks
@@ -21,25 +21,38 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
       - name: Install ONNX runtime + dev deps (zero torch)
         run: |
           python -m pip install --upgrade pip==26.3.1
           pip install -r requirements-onnx.txt -r requirements-dev.txt
-      - name: Run mocked security & embedding-backend tests
+      - name: Run mocked security, embedding-backend, and decomposition tests
         run: python -m pytest tests/ -v
 
   docker-512m:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Confirm demo_docs/ contains a redistributable PDF
         run: |
           ls -lh demo_docs/
           ls demo_docs/*.pdf >/dev/null
+      - name: Generate hashed Linux ONNX lockfile inside python:3.13-slim
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/src" -w /src python:3.13-slim sh -c "
+            pip install --no-cache-dir --upgrade pip==26.3.1 pip-tools==7.5.3 &&
+            pip-compile --generate-hashes --strip-extras --no-emit-index-url \
+              --output-file=/src/requirements-onnx-lock.generated.txt requirements-onnx.txt
+          "
+      - name: Upload generated Linux lockfile artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: requirements-onnx-lock
+          path: requirements-onnx-lock.generated.txt
+          if-no-files-found: error
       - name: Build production ONNX Docker image
         run: docker build -t rag-demo:ci .
       - name: Verify no torch/sentence_transformers, lockfile, and non-root offline model readability
@@ -59,6 +72,57 @@ jobs:
           assert 'torch' not in sys.modules
           print('OFFLINE_OK docs=', docs, 'dim=', v.shape)
           "
+      - name: Test exact production CMD entrypoint under 512m RAM cap (single worker)
+        run: |
+          docker run -d --name rag-cmd \
+            --memory=512m --memory-swap=512m \
+            --network=none \
+            -e GROQ_API_KEY=mock \
+            rag-demo:ci
+          READY=0
+          for i in $(seq 1 90); do
+            if docker exec rag-cmd python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/status', timeout=2).read()" 2>/dev/null; then
+              READY=1
+              echo "CMD_READY_ITER=${i}"
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$READY" != "1" ]; then
+            echo "FAIL: Production CMD did not become ready within 45s"
+            docker logs rag-cmd
+            docker rm -f rag-cmd
+            exit 1
+          fi
+          docker exec rag-cmd python -c "
+          import json, os, urllib.request
+          st = json.loads(urllib.request.urlopen('http://127.0.0.1:8000/status', timeout=5).read())
+          docs = json.loads(urllib.request.urlopen('http://127.0.0.1:8000/documents', timeout=5).read())
+          print('CMD_STATUS=', st)
+          print('CMD_DOCUMENTS=', docs)
+          assert st['demo_mode'] is True and st['uploads_enabled'] is False
+          assert docs['documents'], 'Expected pre-ingested demo documents!'
+          # Count server processes from /proc (single worker keeps in-memory limiters consistent).
+          uv_pids = []
+          for pid in os.listdir('/proc'):
+              if pid.isdigit():
+                  try:
+                      cmd = open(f'/proc/{pid}/cmdline', 'rb').read().decode('utf-8', 'ignore')
+                      if 'uvicorn' in cmd:
+                          uv_pids.append((pid, cmd.replace('\x00', ' ').strip()))
+                  except OSError:
+                      pass
+          print('UVICORN_PROCS=', uv_pids)
+          assert len(uv_pids) == 1, f'Expected 1 uvicorn worker, found {len(uv_pids)}: {uv_pids}'
+          "
+          docker stats --no-stream --format 'CMD mem={{.MemUsage}} pct={{.MemPerc}}' rag-cmd
+          OOM=$(docker inspect rag-cmd --format='{{.State.OOMKilled}}')
+          echo "CMD_OOMKilled=$OOM"
+          docker rm -f rag-cmd
+          if [ "$OOM" = "true" ]; then
+            echo "FAIL: Production CMD container was OOM-killed!"
+            exit 1
+          fi
       - name: Run container with 512m RAM cap and no network, test /status and 5 concurrent mocked /chat
         run: |
           START_MS=$(date +%s%3N)
@@ -72,7 +136,6 @@ jobs:
           api_app.generate_answer = lambda q, chunks: f'Mocked CI answer ({len(chunks)} chunks)'
           uvicorn.run(api_app.app, host='127.0.0.1', port=8000, log_level='info')
           "
-          # Wait up to 45s for /status inside the isolated container
           READY=0
           for i in $(seq 1 90); do
             if docker exec rag-ci python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/status', timeout=2).read()" 2>/dev/null; then
@@ -92,15 +155,6 @@ jobs:
           fi
           echo "--- IDLE STATS ---"
           docker stats --no-stream --format 'IDLE mem={{.MemUsage}} pct={{.MemPerc}} cpu={{.CPUPerc}}' rag-ci
-          # Sample docker stats in the background during concurrent load
-          rm -f /tmp/stats.log
-          (
-            for s in $(seq 1 40); do
-              docker stats --no-stream --format 'SAMPLE mem={{.MemUsage}} pct={{.MemPerc}}' rag-ci >> /tmp/stats.log 2>/dev/null || break
-              sleep 0.25
-            done
-          ) &
-          SAMPLER_PID=$!
           echo "--- /status + 1 mocked /chat + 5 concurrent mocked /chat ---"
           docker exec rag-ci python -c "
           import concurrent.futures, json, urllib.request
@@ -121,10 +175,6 @@ jobs:
           print('CONCURRENT_OK=', len(results))
           print('STATUS_AFTER=', get_status())
           "
-          kill "$SAMPLER_PID" 2>/dev/null || true
-          wait "$SAMPLER_PID" 2>/dev/null || true
-          echo "--- LOAD STATS SAMPLES ---"
-          cat /tmp/stats.log || true
           echo "--- POST-LOAD STATS ---"
           docker stats --no-stream --format 'POST mem={{.MemUsage}} pct={{.MemPerc}} cpu={{.CPUPerc}}' rag-ci
           echo "--- CGROUP MEMORY PEAK (bytes) ---"
