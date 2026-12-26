@@ -3,18 +3,18 @@
 Separated from the CLI so FastAPI can call ingest_pdf() directly later.
 """
 
+from collections import Counter
 from pathlib import Path
 import chromadb
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
-
 import config
 
 _embedder: SentenceTransformer | None = None
 
 
 def get_embedder() -> SentenceTransformer:
-    """Lazy-load the embedding model so CLI help/errors stay fast."""
+    """Cache and reuse the embedding model so it loads only once."""
     global _embedder
     if _embedder is None:
         _embedder = SentenceTransformer(config.EMBEDDING_MODEL)
@@ -25,18 +25,16 @@ def get_collection() -> chromadb.Collection:
     """Open the persistent ChromaDB collection configured for cosine distance.
 
     ChromaDB defaults to squared L2 distance. Explicitly setting hnsw:space
-    to 'cosine' ensures vector similarity compares angle/direction, which
-    matches how sentence-transformers models are trained and evaluated.
+    to 'cosine' matches how sentence-transformers models are trained.
     """
     client = chromadb.PersistentClient(path=config.CHROMA_PATH)
     return client.get_or_create_collection(
-        name=config.COLLECTION_NAME,
-        metadata={"hnsw:space": "cosine"},
+        name=config.COLLECTION_NAME, metadata={"hnsw:space": "cosine"}
     )
 
 
 def chunk_text(text: str, size: int = config.CHUNK_SIZE, overlap: int = config.CHUNK_OVERLAP) -> list[str]:
-    """Split text into overlapping windows, preferring sentence/word breaks."""
+    """Split text into overlapping windows that start and end on whole words."""
     cleaned = " ".join(text.split())
     if not cleaned:
         return []
@@ -44,15 +42,18 @@ def chunk_text(text: str, size: int = config.CHUNK_SIZE, overlap: int = config.C
     while start < len(cleaned):
         end = start + size
         if end < len(cleaned):
-            # Snap back to a space so we do not cut words in half mid-embedding.
+            # Snap back to a space so we do not cut words in half at the end.
             split_at = cleaned.rfind(" ", start, end)
             if split_at > start:
                 end = split_at
         chunk = cleaned[start:end].strip()
         if chunk:
             chunks.append(chunk)
-        # Advance with overlap so boundary context appears in both adjacent chunks.
         next_start = end - overlap
+        # Snap forward to the next space so overlapping chunks never start mid-word.
+        if 0 < next_start < len(cleaned) and cleaned[next_start - 1] != " ":
+            word_start = cleaned.find(" ", next_start)
+            next_start = word_start + 1 if word_start != -1 else end
         start = next_start if next_start > start else end
     return chunks
 
@@ -62,7 +63,6 @@ def ingest_pdf(pdf_path: str | Path) -> int:
     path = Path(pdf_path)
     if not path.is_file():
         raise FileNotFoundError(f"PDF not found: {path}")
-
     reader = PdfReader(str(path))
     ids, texts, metadatas = [], [], []
     for page_num, page in enumerate(reader.pages, start=1):
@@ -77,3 +77,10 @@ def ingest_pdf(pdf_path: str | Path) -> int:
     # upsert updates existing IDs instead of crashing on duplicates like add() would.
     get_collection().upsert(ids=ids, documents=texts, embeddings=embeddings, metadatas=metadatas)
     return len(texts)
+
+
+def list_documents() -> list[dict]:
+    """Return unique ingested PDF filenames and their chunk counts."""
+    metadatas = get_collection().get(include=["metadatas"])["metadatas"] or []
+    counts = Counter(m.get("source", "unknown") for m in metadatas)
+    return [{"file": name, "chunks": count} for name, count in sorted(counts.items())]

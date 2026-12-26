@@ -35,3 +35,13 @@ CHUNK_OVERLAP = 100
 
 # Default number of nearest chunks passed to the LLM as grounding context.
 TOP_K = 4
+
+# Comma-separated frontend origins allowed by CORS (defaults to Vite & CRA ports).
+_default_origins = "http://localhost:5173,http://localhost:3000"
+ALLOWED_ORIGINS = [
+    o.strip() for o in os.getenv("ALLOWED_ORIGINS", _default_origins).split(",") if o.strip()
+]
+
+# Cap uploaded PDFs at 20 MB to protect disk/RAM on free-tier hosting.
+MAX_UPLOAD_MB = 20
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
