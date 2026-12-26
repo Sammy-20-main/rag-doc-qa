@@ -24,6 +24,7 @@ tests/
 requirements-dev.txt
 requirements-torch.txt
 requirements.txt
+requirements-onnx-lock.generated.txt
 .github/
 
 # Frontend & docs (deployed separately as static site)

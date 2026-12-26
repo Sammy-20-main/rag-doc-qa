@@ -150,6 +150,12 @@
     - **Step 5 needs `~66–69` calls** (11 held-out × 3 runs × 2 + any triggered splitter calls) → `eval/results_story_after.json`.
     - **Step 6 (`docs/FINDINGS.md`)** waits for Steps 4 & 5 so no unmeasured results are written.
 
+- [2026-12-26] **Deployment prep (zero Groq calls, nothing deployed, no accounts created):**
+  - **GitHub hygiene:** Old public repo `Sammy-20-main/RAG-system-` (reported only, untouched): `PUBLIC`, empty description, default branch `main`, `7` commits (last updated `2026-12-23`). Confirmed `backup-before-rewrite` is local only (`git ls-remote --heads origin` shows only `refs/heads/main`).
+  - **Reproducible Linux lockfile (`requirements-onnx-lock.txt`):** Generated inside `python:3.13-slim` via `pip-tools==7.7.0` (`pip-compile --generate-hashes --pip-args='--uploaded-prior-to=2026-12-12T00:00:00Z'`), uploaded as CI artifact, committed (`91` packages, `2,418` SHA-256 hashes, zero `torch`/`sentence-transformers`). `Dockerfile` installs via `pip install --require-hashes -r requirements-onnx-lock.txt` with explicit `--workers 1`.
+  - **CI hardening (`.github/workflows/ci.yml`):** Bumped actions to Node 24 supported pinned majors (`actions/checkout@v7.0.1`, `actions/setup-python@v7.1.0`, `actions/upload-artifact@v7.0.2`, `gitleaks:v8.30.1`); added real production `CMD` single-worker `/status` + `/documents` check under `--memory=512m --network=none`.
+  - **Hosting configs & docs:** Added `render.yaml` Blueprint (`https://render.com/docs/blueprint-spec`, `autoDeployTrigger: commit`, `sync: false` secrets), `frontend/public/_headers` (strict CSP allowing `'self'`, Google Fonts, `data:` SVG, and Render origin + `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `frame-ancestors 'none'`, `Permissions-Policy`; no `_redirects` needed since there is no client-side router), `frontend/e2e/csp.spec.js` (passed against `dist/` with `0` violations and all 3 Google Fonts loaded), `docs/DEPLOY_WALKTHROUGH.md`, and `scripts/smoke_live.py` (`--skip-chat` or max 1 Groq call, never prints secrets).
+
 ## In Progress
 - [2026-12-26] Narrative-fix stopped at `remaining_rpd=13` (`3` usable above 10-call buffer, `reset=20h38m24s`). Exp 2 was rejected (`2/12` vs Exp 1 `3/12`). Remaining queue:
   - **Day 3 (`65` calls, fits 100 RPD w/ 10 buffer):** Step 5 final candidate on dev (`25` calls, e.g. Exp 1 + Q3 comparison-only decomposition `@8`, optionally with tighter rule test) + 20-Q factual `--judge` regression (`40` calls).

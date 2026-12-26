@@ -106,7 +106,7 @@ jobs:
           # Count server processes from /proc (single worker keeps in-memory limiters consistent).
           uv_pids = []
           for pid in os.listdir('/proc'):
-              if pid.isdigit():
+              if pid.isdigit() and int(pid) != os.getpid():
                   try:
                       cmd = open(f'/proc/{pid}/cmdline', 'rb').read().decode('utf-8', 'ignore')
                       if 'uvicorn' in cmd:

@@ -23,11 +23,11 @@ RUN useradd -m -u 1000 appuser
 
 WORKDIR /app
 
-# Install pinned production ONNX dependencies only (no torch, no dev tools) and
-# generate a Linux lock file inside the container build environment.
-COPY requirements-onnx.txt ./
+# Install reproducible hashed Linux ONNX dependencies (91 pkgs, >=14 days old,
+# zero torch, zero dev tools) and capture runtime pip freeze for auditability.
+COPY requirements-onnx-lock.txt ./
 RUN pip install --upgrade pip==26.3.1 \
-    && pip install -r requirements-onnx.txt \
+    && pip install --require-hashes -r requirements-onnx-lock.txt \
     && pip freeze > /app/requirements-linux-lock.txt
 
 # Copy only backend runtime modules and demo build script (never .env, eval/, or data/*.pdf).
