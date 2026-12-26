@@ -26,16 +26,23 @@
    - Health Check Path: `/status`
    - `DEMO_MODE`: `true`
    - `EMBEDDING_BACKEND`: `onnx`
+   - `DECOMPOSE_COMPARISONS`: `false`
    - `GLOBAL_DAILY_CHAT_LIMIT`: `30`
    - `CHAT_RATE_LIMIT_PER_DAY`: `40`
    - `CHAT_RATE_LIMIT_PER_MIN`: `10`
    - `TRUSTED_PROXY_COUNT`: `1`
    - `RATE_LIMIT_DB_PATH`: `/tmp/rate_limit.db`
    - `ALLOWED_ORIGINS`: `https://rag-doc-qa.pages.dev` *(temporary until Step 3 gives the exact Pages URL)*
+   - Auto-deploy trigger: `checksPass` (waits for GitHub Actions CI to pass before deploying)
 4. **[YOU DO THIS]** **Secrets (`sync: false`):**
    - `GROQ_API_KEY` (**SECRET** — paste directly in the Render dashboard from `console.groq.com/keys`).
    - `ADMIN_API_KEY` (**OPTIONAL SECRET** — leave blank for public demo; set only temporarily during Step 5 proxy check).
 5. **[YOU DO THIS]** Click **Apply / Create Blueprint**. Wait for the first Docker build to finish and copy the assigned service URL (e.g. `https://rag-doc-qa-api.onrender.com`).
+6. **[IF A NAME IS ALREADY TAKEN]** If `rag-doc-qa-api` on Render or `rag-doc-qa` on Cloudflare Pages is already taken, pick any unique names and run:
+   ```powershell
+   .\venv\Scripts\python.exe scripts/set_urls.py https://<your-api>.onrender.com https://<your-pages>.pages.dev
+   ```
+   That updates `render.yaml`, `frontend/public/_headers` (`connect-src`), and this walkthrough consistently. Commit and push to `main` so CI and Blueprint stay in sync.
 
 ---
 
@@ -53,7 +60,7 @@
    - `NODE_VERSION` = **`22`** (matches local Node `v22.16.0`)
    - `VITE_API_URL` = **`https://<your-exact-render-url>`** (no trailing slash; **not a secret**)
 5. **[YOU DO THIS]** Click **Save and Deploy**. Copy the assigned `https://<project>.pages.dev` URL.
-6. **[AGENT DOES THIS — if your assigned URL differs from `rag-doc-qa-api.onrender.com`]** Update `connect-src` in [frontend/public/_headers](../frontend/public/_headers) and push so CSP allows your exact Render URL.
+6. **[AGENT DOES THIS — if your assigned URL differs from `https://rag-doc-qa-api.onrender.com`]** Run `scripts/set_urls.py` to update `render.yaml`, `frontend/public/_headers` (`connect-src`), and this walkthrough, then commit and push.
 
 ---
 
@@ -91,3 +98,15 @@
    - `"Read-only demo"` banner shows `<= 30 questions left today`
    - No upload zone, delete buttons, or admin key box appear
    - No console errors or CSP violations in DevTools
+
+---
+
+## If the First Deploy Fails
+
+- **Port binding error (`No open ports detected`):** Confirm Render is using [Dockerfile](../Dockerfile) (not a native Python build) and nothing overrides `CMD`. Our `CMD` binds `0.0.0.0` on `${PORT:-8000}` (Render injects `PORT=10000`, tested in CI).
+- **Health-check timeout / slow cold start:** Render polls `healthCheckPath: /status`. Model loading runs in a **background warm-up thread** so `/status` responds immediately without waiting for ONNX. If `/status` still times out, check Render logs for import errors or missing `chroma_db/`. Note the first `/chat` after a cold wake may still wait briefly if it arrives before `"Embedder warm-up completed"` appears in logs.
+- **Build memory / OOM during image build:** Confirm Render builds from `Dockerfile` using `requirements-onnx-lock.txt` (`--require-hashes`, zero `torch`/`sentence-transformers`) — **never** `requirements.txt` (which pulls PyTorch). Check build logs to confirm `torch` is not being downloaded.
+- **`ALLOWED_ORIGINS` mismatch / CORS error in browser:** Browser console shows `blocked by CORS policy`. Check Render → Environment → `ALLOWED_ORIGINS`: it must be the **exact** `https://<project>.pages.dev` origin with **no trailing slash** and **no `*`**. Remember to **redeploy** Render after editing env vars.
+- **CSP blocked requests (`Refused to connect/load`):** Check DevTools Console for the violated directive:
+  - `connect-src` blocking your backend URL → run `python scripts/set_urls.py <api_url> <pages_url>`, commit, push, and let Cloudflare Pages rebuild `dist/_headers`.
+  - `font-src` / `style-src` blocking Google Fonts → confirm `https://fonts.googleapis.com` and `https://fonts.gstatic.com` remain intact in [frontend/public/_headers](../frontend/public/_headers) (verified by `frontend/e2e/csp.spec.js`).
