@@ -43,6 +43,10 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "160"))
 # Sweeping 4, 5, 6, 8 showed TOP_K=6 achieves 1.000 chunk_hit at 800/160.
 TOP_K = int(os.getenv("TOP_K", "6"))
 
+# Optional comparison-query decomposition (frozen 2026-12-26; default off until validated).
+DECOMPOSE_COMPARISONS = os.getenv("DECOMPOSE_COMPARISONS", "false").strip().lower() in {"1", "true", "yes"}
+DECOMPOSE_MAX_CHUNKS = int(os.getenv("DECOMPOSE_MAX_CHUNKS", "8"))
+
 # Comma-separated frontend origins allowed by CORS (defaults to Vite & CRA ports).
 # Wildcard "*" is stripped so credentials/headers can never be opened to all origins.
 _default_origins = "http://localhost:5173,http://localhost:3000"

@@ -141,6 +141,15 @@
   - **Merge & cap policy:** Retrieve `top_k` per sub-query (scoped to `source_file` if provided), merge round-robin deduplicating by `(source, page, chunk_index)`, cap total context at `DECOMPOSE_MAX_CHUNKS = 8` chunks, then `generate.py` applies Exp 1 chronological ordering + overlap dedupe.
   - **Failure fallback:** If `GROQ_API_KEY` is missing, the splitter errors, times out, returns `429` (`RateLimitError`), or returns invalid/insufficient JSON (`<2` non-empty strings), log a warning (no secrets) and fall back silently to normal single-query `retrieve_chunks()`.
 
+- [2026-12-26] **Steps 2 & 3 complete (`0` Groq calls, `DECOMPOSE_COMPARISONS` stays default `false`):**
+  - Implemented frozen comparison-query decomposition behind `DECOMPOSE_COMPARISONS` (`config.py`, `retrieve.py`, `DECOMPOSE_MAX_CHUNKS=8`), lazy-importing `Groq` only when triggered, merging round-robin by `(source, page, chunk_index)`, capping at 8 chunks, with safe fallback to normal retrieval on missing key, `429`, timeout/error, or bad/short JSON. `generate.py` applies Exp 1 ordering + overlap dedupe afterward.
+  - Added `tests/test_decompose.py` (14 tests covering trigger patterns, `0/20` factual triggers, flag-off no-call, merge/dedupe/cap-8, and all 5 failure fallbacks).
+  - Free verification: `verify_step3_identical.py` confirmed **`0/20` triggers** and **`0/20` byte mismatches** on `eval/questions.json` (`flag off` vs `flag on`); `python -m pytest tests/ -v` **`43/43` passed** (`8.05s`).
+  - **Quota gate — stopped before Step 4 (`0` calls spent):** Live headers from `21:10+05:30` showed **`13/100 RPD` remaining** (`3` usable above the 10-call safety buffer, `reset=20h38m24s`).
+    - **Step 4 needs `11` calls** (Q3: `5` Exp 1 + `1` splitter + `5` Exp 1+decomp, no judge, raw answers + key-fact checks).
+    - **Step 5 needs `~66–69` calls** (11 held-out × 3 runs × 2 + any triggered splitter calls) → `eval/results_story_after.json`.
+    - **Step 6 (`docs/FINDINGS.md`)** waits for Steps 4 & 5 so no unmeasured results are written.
+
 ## In Progress
 - [2026-12-26] Narrative-fix stopped at `remaining_rpd=13` (`3` usable above 10-call buffer, `reset=20h38m24s`). Exp 2 was rejected (`2/12` vs Exp 1 `3/12`). Remaining queue:
   - **Day 3 (`65` calls, fits 100 RPD w/ 10 buffer):** Step 5 final candidate on dev (`25` calls, e.g. Exp 1 + Q3 comparison-only decomposition `@8`, optionally with tighter rule test) + 20-Q factual `--judge` regression (`40` calls).
