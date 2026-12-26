@@ -113,12 +113,24 @@
 
 - [2026-12-26] **GitHub noreply email rewrite:** Rewrote author and committer across all 21 commits on `main` to `264839614+Sammy-20-main@users.noreply.github.com` (`backup-before-rewrite` branch kept locally; `git diff backup-before-rewrite main` is empty). **Note:** Any commit hashes quoted in earlier notes/docs changed after this history rewrite.
 
+- [2026-12-26] **Narrative-fix Day 2 (`openai/gpt-oss-120b`, `EMBEDDING_BACKEND=torch`, `27` successful calls, stopped cleanly at `remaining_rpd=13`, buffer `>=10`):**
+  - **Live quota start/end:** Started at `39/100 RPD` (`29` usable above 10-call buffer); ended at **`13/100 RPD`** (`reset=20h38m24s`). Held-out story files stayed untouched.
+  - **Step 1 — Free key-fact checks (`experiments/eval_story_dev.py`, `0` calls):** Defined 4–5 required keyword-group facts per dev question (`Q1:5, Q2:5, Q3:5, Q7:4`) plus false-abstention detector and full-answer persistence to `--out` (gitignored). *Honest gap:* Baseline and Exp 1 runs could not be scored retroactively because prior runs did not save raw model answers (only judge verdicts/reasonings in logs).
+  - **Step 2 — General LLM decomposition on Q3 (`1` call, `temp=0`):** `is_comparison_question()` triggered **`0/20`** on `eval/questions.json` (including Q15 `"versus"`) and **only Q3** in dev. Generated sub-queries: `['Wolf deception strategy protagonist trust consequences', 'wicked Queen deception strategy protagonist trust consequences']`. Retrieval (`0` judge calls): `base k=6` `[16, 10, 6, 13, 5, 14]` (missed `[7, 11, 12]`); **`merged@6`** `[6, 13, 16, 12, 5, 10]` (**recovered `p.12`**, missed `[7, 11]`); **`merged@8`** `[6, 13, 16, 12, 5, 10, 7, 13]` (**recovered `p.7` + `p.12`**, missed `[11]`).
+  - **Step 4 — Zero-API decomposition + same-page `±1` neighbours:** `m6 + samepage_nb` (`4,188` chars) added `(6,0)`, `(12,1)`, `(10,1)` but still missed `[7, 11]`.
+  - **Step 3 — Exp 2 (`order_dedupe` + `NARRATIVE_RULES`, `23+2=25` successful calls + `1` TPM 429 retry) — NOT KEPT (regression vs Exp 1):**
+    - `Q1`: `1/3 → 0/3` (`facts=4/5, 4/5, 2/5`, `0` false abstain) — `-1` flip (omitted Grandma attack/bed details)
+    - `Q2`: `2/3 → 1/3` (`facts=4/5, 4/5, 4/5`, `0` false abstain) — `-1` flip (omitted huntsman refusal)
+    - `Q3`: `0/3 → 0/3` (`facts=2/5, 2/5, 2/5`, `0` false abstain) — `0` (retrieval-limited)
+    - `Q7`: `0/3 → 1/3` (`facts=2/4, 2/4, 2/4`, `0` false abstain; run 3 `proof_missing=True`, `mirror_alive=True`, `poisoned_apple=False`, `wedding_sighting=False`) — `+1` flip
+    - **Totals:** Baseline **`1/12`** → Exp 1 **`3/12`** → Exp 2 **`2/12`** (`facts=34/57`, `0/12` false abstentions). Kept `generate.py` at **Exp 1** (`order_dedupe` only). Also fixed `BudgetedGroq.chat()` so rejected 429 retries don't increment `self.calls`.
+  - **Unfinished (stopped cleanly for quota — needs `~131` calls over 2 daily windows):** Step 5 final candidate on dev (`25` calls) + 20-Q factual `--judge` regression (`40` calls) = `65` calls; Step 6 held-out story set `3× --judge` → `eval/results_story_after.json` = `66` calls.
+
 ## In Progress
-- [2026-12-26] Stopped at `remaining_rpd=30` (`20` usable above 10-call buffer — not enough for another 24-call dev run). Remaining queue for **Day 2 (100 RPD → 89 calls planned, 11 buffer):**
-  1. **Exp 2** (general narrative prompt rules on top of Exp 1, dev `×3`): `24` calls.
-  2. **Final candidate** (Exp 1 + Exp 2 + comparison-only decomposition for Q3, dev `×3` + `1` decomp): `25` calls.
-  3. **20-Q factual `--judge` regression** (final config): `40` calls.
-- **Day 3 (66 calls):** Run `eval/questions_story_heldout.json` once (`3×` `--judge`) → `eval/results_story_after.json` and compare before/after per question.
+- [2026-12-26] Narrative-fix stopped at `remaining_rpd=13` (`3` usable above 10-call buffer, `reset=20h38m24s`). Exp 2 was rejected (`2/12` vs Exp 1 `3/12`). Remaining queue:
+  - **Day 3 (`65` calls, fits 100 RPD w/ 10 buffer):** Step 5 final candidate on dev (`25` calls, e.g. Exp 1 + Q3 comparison-only decomposition `@8`, optionally with tighter rule test) + 20-Q factual `--judge` regression (`40` calls).
+  - **Day 4 (`66` calls, fits 100 RPD w/ 10 buffer):** Step 6 held-out story set `eval/questions_story_heldout.json` once (`3× --judge`) → `eval/results_story_after.json` and before/after table.
+  - Also note: green CI run `51963536299` passed on private repo `Sammy-20-main/rag-doc-qa` (`gitleaks` 12s, `pytest` 29/29 in 5.65s, `docker-512m` image `249.2 MiB`, cold start `1,921 ms`, kernel `memory.peak` `252.0 MiB / 512 MiB`, `OOMKilled=false`).
 
 ## Next
 - Populate `eval/questions_unseen.json` with new PDFs in `data/` and run one blind eval without changing settings.

@@ -1,7 +1,8 @@
 """Rate-limit-safe narrative dev evaluator (Q1, Q2, Q3, Q7; NEVER touches held-out).
 
 Reads live x-ratelimit-* headers on every Groq call and stops cleanly with a
-buffer of >= 10 requests before the daily RPD cap.
+buffer of >= 10 requests before the daily RPD cap. Includes free key-fact checks
+alongside the LLM judge and saves full answers to --out (gitignored).
 """
 
 import argparse
@@ -35,10 +36,70 @@ NARRATIVE_RULES = (
 )
 
 DECOMPOSE_COMPARE_PROMPT = (
-    "Split this comparison question into 2 short, self-contained search queries — "
-    "one focused on each subject's actions, deception, warning/context, and outcomes. "
+    "Split this comparison or multi-entity question into 2 short, self-contained search "
+    "queries — one focused on each subject's actions, deception, warnings, and outcomes. "
     'Respond ONLY with a JSON array of 2 strings, e.g. ["q1", "q2"].'
 )
+
+# Free key-fact checks derived from corrected reference answers in eval/story_questions.json.
+# A fact passes if ANY alternative tuple has ALL of its lowercase substrings present.
+KEY_FACTS: dict[str, list[tuple[str, list[tuple[str, ...]]]]] = {
+    "Q1": [
+        ("forest_intel", [("milk", "bread", "butter"), ("sick", "grandmother"), ("sick", "grandma")]),
+        ("wolf_as_red", [("pretend", "little red"), ("poses as little red",), ("posing as little red",), ("impersonat", "little red"), ("as little red",)]),
+        ("wolf_as_grandma", [("pretend", "grandma"), ("pretend", "grandmother"), ("poses as grandma",), ("posing as grandma",), ("in her bed",), ("grandma's bed",), ("grandmother's bed",)]),
+        ("red_flowers_dialogue", [("little red", "flowers"), ("she", "flowers"), ("girl", "flowers")]),
+        ("ears_eyes_nose_mouth", [("ears", "eyes", "nose", "mouth")]),
+    ],
+    "Q2": [
+        ("reassurance_fairest", [("reassur",), ("fairest", "mirror"), ("most beautiful", "mirror")]),
+        ("huntsman_refuses", [("huntsman", "refus"), ("huntsman", "spare"), ("huntsman", "escap")]),
+        ("mirror_alive_mountains", [("mirror", "alive"), ("still alive", "mountains")]),
+        ("poisoned_apple", [("poison", "apple")]),
+        ("happy_then_wedding_death", [("wedding", "die"), ("wedding", "dies"), ("wedding", "dead"), ("envy", "hate")]),
+    ],
+    "Q3": [
+        ("wolf_impersonation", [("wolf", "pretend"), ("wolf", "poses"), ("wolf", "posing"), ("wolf", "impersonat"), ("wolf", "disguis")]),
+        ("queen_huntsman", [("huntsman", "refus"), ("huntsman", "fail"), ("huntsman", "spar")]),
+        ("queen_apple_seller", [("apple seller",), ("old woman", "apple"), ("disguis", "apple")]),
+        ("dwarfs_warning_window", [("warning",), ("warned",), ("window", "stranger")]),
+        ("alt_ending_woodcutter", [("woodcutter", "alternative"), ("woodcutter", "happy ending"), ("woodcutter", "rescu"), ("woodcutter", "saved"), ("woodcutter", "split")]),
+    ],
+    "Q7": [
+        ("proof_missing", [("does not state",), ("not state",), ("not stated",), ("not mentioned",), ("missing",), ("does not provide",), ("no mention",)]),
+        ("mirror_alive", [("mirror", "alive"), ("mirror", "mountains")]),
+        ("poisoned_apple", [("poison", "apple")]),
+        ("wedding_sighting", [("wedding",)]),
+    ],
+}
+
+_ABSTAIN_PHRASES = (
+    "does not contain enough information",
+    "not stated in the retrieved context",
+    "cannot determine from the provided",
+    "not mentioned in the provided",
+)
+
+
+def score_key_facts(qid: str, answer: str) -> dict:
+    low = answer.lower()
+    checks = {}
+    for name, alts in KEY_FACTS.get(qid, []):
+        checks[name] = any(all(tok in low for tok in grp) for grp in alts)
+    passed = sum(1 for v in checks.values() if v)
+    return {"passed": passed, "total": len(checks), "facts": checks}
+
+
+def is_false_abstention(qid: str, answer: str) -> bool:
+    """Flag full/unwarranted abstentions on answerable dev questions."""
+    low = answer.lower()
+    if qid in {"Q1", "Q2", "Q3"}:
+        # On fully answerable questions, declining to answer counts as false abstention.
+        return any(p in low for p in _ABSTAIN_PHRASES) and len(low.strip()) < 350
+    if qid == "Q7":
+        # Q7 should abstain on proof, NOT on the mirror revelation.
+        return "mirror" not in low or "alive" not in low
+    return False
 
 
 def is_comparison_question(q: str) -> bool:
@@ -60,11 +121,7 @@ def order_and_dedupe(chunks: list[dict]) -> list[dict]:
         ):
             prev = out[-1]["text"]
             max_ov = min(len(prev), len(txt), config.CHUNK_OVERLAP + 60)
-            ov = 0
-            for n in range(max_ov, 10, -1):
-                if prev.endswith(txt[:n]):
-                    ov = n
-                    break
+            ov = next((n for n in range(max_ov, 10, -1) if prev.endswith(txt[:n])), 0)
             if ov:
                 txt = txt[ov:].lstrip()
         if txt:
@@ -135,7 +192,8 @@ class BudgetedGroq:
         rem = self.last_headers.get("x-ratelimit-remaining-requests")
         if rem is not None and int(rem) <= BUFFER_CALLS:
             raise RuntimeError(
-                f"Stopped at RPD safety buffer: remaining={rem} (<= {BUFFER_CALLS}), reset={self.last_headers.get('x-ratelimit-reset-requests')}"
+                f"Stopped at RPD safety buffer: remaining={rem} (<= {BUFFER_CALLS}), "
+                f"reset={self.last_headers.get('x-ratelimit-reset-requests')}"
             )
 
     def chat(self, messages: list[dict], temperature: float = 0.2) -> str:
@@ -143,20 +201,19 @@ class BudgetedGroq:
         for attempt in range(1, 7):
             self._check_buffer()
             try:
-                self.calls += 1
                 raw_resp = self.client.chat.completions.with_raw_response.create(
                     model=config.LLM_MODEL,
                     messages=messages,
                     temperature=temperature,
                 )
+                self.calls += 1
                 self.last_headers = {
                     k.lower(): v for k, v in raw_resp.headers.items() if k.lower().startswith("x-ratelimit")
                 }
                 if not self.printed_headers:
                     print("[Live Groq Rate-Limit Headers]:", json.dumps(self.last_headers), flush=True)
                     self.printed_headers = True
-                parsed = raw_resp.parse()
-                return parsed.choices[0].message.content or ""
+                return raw_resp.parse().choices[0].message.content or ""
             except RateLimitError as exc:
                 msg = str(exc)
                 if "requests per day" in msg.lower() or "rpd" in msg.lower():
@@ -171,7 +228,7 @@ class BudgetedGroq:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--label", required=True)
-    parser.add_argument("--ids", default="Q1,Q2,Q3,Q7", help="Comma-separated IDs")
+    parser.add_argument("--ids", default="Q1,Q2,Q3,Q7")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--k", type=int, default=config.TOP_K)
     parser.add_argument("--order-dedupe", action="store_true")
@@ -179,6 +236,7 @@ def main() -> None:
     parser.add_argument("--neighbors", action="store_true")
     parser.add_argument("--neighbor-budget", type=int, default=4200)
     parser.add_argument("--decompose-compare", action="store_true")
+    parser.add_argument("--decompose-only", action="store_true")
     parser.add_argument("--max-calls", type=int, default=MAX_SESSION_CALLS)
     parser.add_argument("--out", default="")
     args = parser.parse_args()
@@ -195,7 +253,7 @@ def main() -> None:
     for item in items:
         t0 = time.perf_counter()
         subqueries = [item["question"]]
-        if args.decompose_compare and is_comparison_question(item["question"]):
+        if (args.decompose_compare or args.decompose_only) and is_comparison_question(item["question"]):
             raw_sq = groq.chat(
                 [{"role": "system", "content": DECOMPOSE_COMPARE_PROMPT}, {"role": "user", "content": item["question"]}],
                 temperature=0,
@@ -209,6 +267,21 @@ def main() -> None:
             except json.JSONDecodeError:
                 pass
             print(f"[{args.label}] {item['id']} subqueries: {subqueries}", flush=True)
+
+        if args.decompose_only:
+            base = retrieve_chunks(item["question"], top_k=args.k, source_file=item["file"])
+            lists = [retrieve_chunks(sq, top_k=8, source_file=item["file"]) for sq in subqueries]
+            merged6 = merge_round_robin(lists, top_k=6)
+            merged8 = merge_round_robin(lists, top_k=8)
+            print(f"  base k={args.k} pages: {[c['page'] for c in base]}", flush=True)
+            print(f"  sq1 pages@8: {[c['page'] for c in lists[0]]}", flush=True)
+            if len(lists) > 1:
+                print(f"  sq2 pages@8: {[c['page'] for c in lists[1]]}", flush=True)
+            p6, p8 = sorted({c["page"] for c in merged6}), sorted({c["page"] for c in merged8})
+            print(f"  merged@6 pages: {[c['page'] for c in merged6]} (missing 7/11/12: {[p for p in (7,11,12) if p not in p6]})", flush=True)
+            print(f"  merged@8 pages: {[c['page'] for c in merged8]} (missing 7/11/12: {[p for p in (7,11,12) if p not in p8]})", flush=True)
+            print(f"  API calls used: {groq.calls} | remaining_rpd: {groq.last_headers.get('x-ratelimit-remaining-requests')}", flush=True)
+            continue
 
         if len(subqueries) > 1:
             lists = [retrieve_chunks(sq, top_k=args.k, source_file=item["file"]) for sq in subqueries]
@@ -235,6 +308,9 @@ def main() -> None:
             gen_ms = (time.perf_counter() - t1) * 1000.0
             gen_ms_list.append(gen_ms)
 
+            kf = score_key_facts(item["id"], ans)
+            fa = is_false_abstention(item["id"], ans)
+
             j_msg = f"Question: {item['question']}\nExpected answer: {item['expected_answer']}\nModel answer: {ans}"
             j_raw = groq.chat([{"role": "system", "content": JUDGE_PROMPT}, {"role": "user", "content": j_msg}], temperature=0).strip()
             try:
@@ -243,8 +319,16 @@ def main() -> None:
             except json.JSONDecodeError:
                 j = {"pass": False, "reasoning": f"Unparseable: {j_raw[:120]}"}
 
-            runs.append({"run": r, "pass": j["pass"], "reasoning": j["reasoning"]})
-            print(f"[{args.label}] {item['id']} run {r}/{args.runs} | {'PASS' if j['pass'] else 'FAIL'} | {j['reasoning'][:120]}", flush=True)
+            runs.append({
+                "run": r, "pass": j["pass"], "reasoning": j["reasoning"],
+                "key_facts": kf, "false_abstention": fa, "answer": ans,
+            })
+            print(
+                f"[{args.label}] {item['id']} run {r}/{args.runs} | "
+                f"judge={'PASS' if j['pass'] else 'FAIL'} | facts={kf['passed']}/{kf['total']} | "
+                f"false_abstain={fa} | {j['reasoning'][:100]}",
+                flush=True,
+            )
             time.sleep(0.6)
 
         rows.append({
@@ -254,8 +338,14 @@ def main() -> None:
             "subqueries": subqueries,
             "prompt_est_tokens": round(p_chars / 4),
             "passes": sum(1 for rn in runs if rn["pass"]),
+            "key_facts_passed": sum(rn["key_facts"]["passed"] for rn in runs),
+            "key_facts_total": sum(rn["key_facts"]["total"] for rn in runs),
+            "false_abstentions": sum(1 for rn in runs if rn["false_abstention"]),
             "runs": runs,
         })
+
+    if args.decompose_only:
+        return
 
     summary = {
         "label": args.label,
@@ -267,7 +357,12 @@ def main() -> None:
             "decompose_compare": args.decompose_compare,
         },
         "total_passes": f"{sum(r['passes'] for r in rows)}/{sum(len(r['runs']) for r in rows)}",
-        "per_q": {r["id"]: f"{r['passes']}/{len(r['runs'])} pages={r['pages']} tok~{r['prompt_est_tokens']}" for r in rows},
+        "total_key_facts": f"{sum(r['key_facts_passed'] for r in rows)}/{sum(r['key_facts_total'] for r in rows)}",
+        "total_false_abstentions": sum(r["false_abstentions"] for r in rows),
+        "per_q": {
+            r["id"]: f"judge={r['passes']}/{len(r['runs'])} facts={r['key_facts_passed']}/{r['key_facts_total']} fa={r['false_abstentions']} pages={r['pages']} tok~{r['prompt_est_tokens']}"
+            for r in rows
+        },
         "avg_prompt_est_tokens": round(sum(prompt_chars) / len(prompt_chars) / 4),
         "avg_retrieval_ms": round(sum(ret_ms_list) / len(ret_ms_list), 1),
         "avg_gen_ms": round(sum(gen_ms_list) / len(gen_ms_list), 1),
