@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     RATE_LIMIT_DB_PATH=/tmp/rate_limit.db \
     DEMO_MODE=true \
     GLOBAL_DAILY_CHAT_LIMIT=30 \
-    TRUSTED_PROXY_COUNT=1 \
+    TRUSTED_PROXY_COUNT=3 \
     PORT=8000
 
 # Create an unprivileged runtime user (UID 1000 matches Hugging Face / Render conventions).

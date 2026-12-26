@@ -23,8 +23,9 @@ services:
         value: "40"
       - key: CHAT_RATE_LIMIT_PER_MIN
         value: "10"
+      # Empirically verified on Render (2026-12-27): client, Cloudflare edge, Render LB -> hops[-3].
       - key: TRUSTED_PROXY_COUNT
-        value: "1"
+        value: "3"
       - key: RATE_LIMIT_DB_PATH
         value: "/tmp/rate_limit.db"
       # Replace with your exact assigned Cloudflare Pages origin after Step 2 (no trailing slash).

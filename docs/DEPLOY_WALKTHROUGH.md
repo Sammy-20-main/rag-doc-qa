@@ -30,7 +30,7 @@
    - `GLOBAL_DAILY_CHAT_LIMIT`: `30`
    - `CHAT_RATE_LIMIT_PER_DAY`: `40`
    - `CHAT_RATE_LIMIT_PER_MIN`: `10`
-   - `TRUSTED_PROXY_COUNT`: `1`
+   - `TRUSTED_PROXY_COUNT`: `3` *(verified empirically `2026-12-27`: `client, cloudflare_edge, render_internal_lb`)*
    - `RATE_LIMIT_DB_PATH`: `/tmp/rate_limit.db`
    - `ALLOWED_ORIGINS`: `https://rag-doc-qa.pages.dev` *(temporary until Step 3 gives the exact Pages URL)*
    - Auto-deploy trigger: `checksPass` (waits for GitHub Actions CI to pass before deploying)

@@ -80,7 +80,7 @@ python scripts/build_demo_index.py --docs-dir demo_docs --chroma-path chroma_db 
 | `EMBEDDING_BACKEND` | `onnx` | No | Default in `Dockerfile`; local dev defaults to `torch`. Switching backends requires rebuilding `chroma_db/` (metadata guard raises `RuntimeError`). |
 | `ADMIN_API_KEY` | *(leave unset)* | **YES (if used)** | Unset keeps `/upload`, `DELETE`, and `/admin/debug/ip` disabled (`403`). Set temporarily only to run §5 diagnostic check, then remove. |
 | `ALLOWED_ORIGINS` | `https://<your-project>.pages.dev` | No | Exact frontend origin (no trailing slash, no `*`) |
-| `TRUSTED_PROXY_COUNT` | `1` *(verify post-deploy — see §5)* | No | Default in `config.py` is `0`; Render uses `1` in its `trust proxy` docs, verify empirically! |
+| `TRUSTED_PROXY_COUNT` | `3` *(verified empirically on Render `2026-12-27` — see §5)* | No | Default in `config.py` is `0`; live `/admin/debug/ip` showed `client, cloudflare_edge, render_internal_lb` (`hops[-3]`) |
 | `GLOBAL_DAILY_CHAT_LIMIT` | `30` | No | Global daily cap across all visitors |
 | `CHAT_RATE_LIMIT_PER_DAY` | `40` | No | Per-IP daily cap (`/status` reports `min(global_rem, ip_rem)`) |
 | `CHAT_RATE_LIMIT_PER_MIN` | `10` | No | Per-IP burst cap |
