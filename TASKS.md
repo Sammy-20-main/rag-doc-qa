@@ -111,6 +111,8 @@
   - **Groq free-tier model quota tradeoff (`console.groq.com/docs/rate-limits`, accessed `2026-12-26` — production model `openai/gpt-oss-120b` NOT changed):** Published 2026 docs show conflicting snapshots (`100 RPD / 10 RPM / 8,000 TPM / 200,000 TPD` vs older `1,000 RPD` snapshots), while **our live org headers** for `openai/gpt-oss-120b` enforce **`100 RPD / 8,000 TPM`** (org-level rolling window). The latest table lists `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, and `qwen/qwen3.8-27b` with the same caps (Meta Llama moved off self-serve free tier). Because rate limits are tracked in Groq's dashboard (`console.groq.com/settings/limits`), check live quotas there before assuming another model gives more RPD; swapping to a smaller model (`gpt-oss-20b` / `qwen`) may add a separate per-model bucket but risks weaker citation/entity-mismatch discipline than `120b`.
   - **Verification:** `pytest -v` **`29/29` passed** (`27.25s`, zero Groq calls); `compare_torch_onnx.py` confirmed **`0/20` rank/hit diffs** and **`0.0000` rounded cosine delta** (`max_raw_diff=1.51e-07`, `mean=3.55e-08`).
 
+- [2026-12-26] **GitHub noreply email rewrite:** Rewrote author and committer across all 21 commits on `main` to `264839614+Sammy-20-main@users.noreply.github.com` (`backup-before-rewrite` branch kept locally; `git diff backup-before-rewrite main` is empty). **Note:** Any commit hashes quoted in earlier notes/docs changed after this history rewrite.
+
 ## In Progress
 - [2026-12-26] Stopped at `remaining_rpd=30` (`20` usable above 10-call buffer — not enough for another 24-call dev run). Remaining queue for **Day 2 (100 RPD → 89 calls planned, 11 buffer):**
   1. **Exp 2** (general narrative prompt rules on top of Exp 1, dev `×3`): `24` calls.
