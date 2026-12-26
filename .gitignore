@@ -1,0 +1,14 @@
+# Never commit API keys or local secrets
+.env
+
+# Virtual environment is machine-specific and recreated via requirements.txt
+venv/
+.venv/
+
+# Local vector database and user PDFs should not bloat the repo
+chroma_db/
+data/*.pdf
+
+# Python cache files
+__pycache__/
+*.pyc
