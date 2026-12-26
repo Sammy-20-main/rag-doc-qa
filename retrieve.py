@@ -14,7 +14,7 @@ from ingest import get_collection, get_embedder
 
 logger = logging.getLogger("rag_api")
 
-# Frozen comparison-trigger patterns (2026-12-26; see TASKS.md).
+# Frozen comparison-trigger patterns (2026-12-26; see docs/dev-notes/TASKS.md).
 # Bare "versus" is intentionally excluded so factual metric modifiers (e.g. Q15)
 # do not trigger extra LLM calls.
 _COMPARISON_PATTERNS = (
