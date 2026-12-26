@@ -1,0 +1,35 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Virtualenvs & caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Private/local data and vector stores (demo PDFs go in demo_docs/ only)
+data/
+chroma_db/
+*.db
+*.db-wal
+*.db-shm
+
+# Eval sets (including copyrighted story files) & experiments
+eval/
+experiments/
+tests/
+requirements-dev.txt
+requirements-lock.txt
+
+# Frontend & docs (deployed separately as static site)
+frontend/
+docs/
+
+# Git & editor files
+.git/
+.gitignore
+*.md
+!demo_docs/README.md
