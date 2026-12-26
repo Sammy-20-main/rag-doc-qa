@@ -126,6 +126,13 @@
   - **Smoke & security verification:** Added `User-Agent: rag-doc-qa-smoke/1.0` to `scripts/smoke_live.py` (Cloudflare rejects default `Python-urllib` with error `1010`). `smoke_live.py --skip-chat` **`8/8` PASS** (`34 s` incl. wake; warm `/status` `564 ms`, `daily_remaining=30`), `/docs`+`/redoc`+`/openapi.json` `404`, multipart `/upload` & `DELETE` & `/admin/debug/ip` `403`, evil-origin CORS `400`, FE CSP/security headers verified, live bundle contains `-9cbp.onrender.com`.
   - Updated `README.md` with live Pages URL and CI badge, and recorded deployment metrics in `docs/NUMBERS.md`.
 
+- [2026-12-27] **Live verification & demo polish:**
+  - **Proxy check (`TRUSTED_PROXY_COUNT`):** Live `/admin/debug/ip` on Render showed 3 hops (`client, cloudflare_edge, render_internal_lb`); `TRUSTED_PROXY_COUNT=1` returned Render's internal IP. Updated `render.yaml` and `Dockerfile` to `3` (`d82a11d`), verified Blueprint auto-sync matched the caller IP even with spoofed `X-Forwarded-For: 1.1.1.1` (single network tested — laptop was on hotspot), then deleted `ADMIN_API_KEY` and confirmed `/admin/debug/ip` returned `403`.
+  - **Live 1-call smoke:** `scripts/smoke_live.py` (no `--skip-chat`) **`8/8` PASS** (`POST /chat` `http=200`, `ans_len=75`, `sources=6`).
+  - **Cold start (`~18.5 min` idle, `2026-12-27`):** First `GET /status` = **`29.661 s`** (`daily_remaining=30`, ephemeral `/tmp/rate_limit.db` reset on wake); first full `POST /chat` = **`6.792 s`** (`ans_len=124`, `sources=6`).
+  - **Frontend polish (`5e6f825`):** Added `>3 s` `"Waking up the free server…"` banner with network-error auto-retry, plus 4 clickable synthetic-handbook prompts (`VITE_DEMO_QUESTIONS` env-overridable). Playwright **`12/12` PASS** (`0` axe-core & `0` CSP violations).
+  - **Live screenshots:** Saved and inspected `docs/screenshots/06-live-first-load.png` and `docs/screenshots/07-live-answer.png` (`0` personal info/secrets, `0` console errors).
+
 ## In Progress
 - [2026-12-26] Narrative-fix Steps 4–6 paused at `remaining_rpd=13` (`3` usable above 10-call buffer): Q3 decomposition test (`11` calls), held-out story run (`~66–69` calls -> `eval/results_story_after.json`), and `docs/FINDINGS.md`.
 

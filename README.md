@@ -6,9 +6,9 @@ Upload PDFs, ask questions, and get grounded answers with clickable page citatio
 
 ![Answer with expandable sources tray and clickable citation chips](docs/screenshots/02-answer-sources.png)
 
-> **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) *(Free-tier backend sleeps after 15 min idle — the first request may take about a minute to wake up.)*
+> **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) *(Free-tier backend sleeps after 15 min idle — the first request may take about a minute to wake up. Measured `2026-12-27` after ~18.5 min idle: first `GET /status` = `29.7 s`, first `POST /chat` = `6.8 s`, warm `/status` = `0.56 s` — [docs/NUMBERS.md](docs/NUMBERS.md).)*
 
-More views: [empty state](docs/screenshots/01-empty-state.png) · [mobile chat](docs/screenshots/03-mobile-chat.png) · [mobile drawer](docs/screenshots/04-mobile-drawer.png) · [read-only demo mode](docs/screenshots/05-demo-mode-readonly.png)
+More views: [empty state](docs/screenshots/01-empty-state.png) · [mobile chat](docs/screenshots/03-mobile-chat.png) · [mobile drawer](docs/screenshots/04-mobile-drawer.png) · [read-only demo mode](docs/screenshots/05-demo-mode-readonly.png) · [live first load](docs/screenshots/06-live-first-load.png) · [live answer](docs/screenshots/07-live-answer.png)
 
 ---
 
@@ -41,7 +41,7 @@ flowchart LR
 - **Grounded answers with clickable citations:** Enforces exact entity/version matching, chronological `(source, page, chunk_index)` ordering with overlap deduplication, and `[file.pdf, p. X]` citations rendered as clickable chips that open and highlight the matching source card.
 - **Dual embedding backend (`EMBEDDING_BACKEND=torch|onnx`):** Local dev defaults to `torch` (`sentence-transformers`); Docker installs only `onnx` (Chroma's `ONNXMiniLM_L6_V2`, lazy-imported so `torch` is never loaded), cutting idle RSS from `539.8 MB` to `219.0 MB` ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). A metadata guard refuses to mix indexes built with different backends.
 - **Responsive React UI:** Plain CSS with design tokens, viewport-locked chat thread (`100dvh`), independent document list scroll, tolerant citation parsing, inline delete confirm, `prefers-reduced-motion`, and zero axe-core violations ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
-- **Read-only public demo mode:** `DEMO_MODE=true` hides upload/delete controls, surfaces remaining daily quota (`min(per-IP, global)`), and bakes only the synthetic `demo_docs/RAG_Test_Document.pdf` into the image.
+- **Read-only public demo mode:** `DEMO_MODE=true` hides upload/delete controls, surfaces remaining daily quota (`min(per-IP, global)`), shows a `"Waking up the free server…"` banner with auto-retry if `/status` takes `>3 s` or hits a network error, displays 4 clickable synthetic-handbook sample questions (configurable via `VITE_DEMO_QUESTIONS`), and bakes only `demo_docs/RAG_Test_Document.pdf` into the image.
 
 ---
 
