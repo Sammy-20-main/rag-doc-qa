@@ -109,9 +109,9 @@ class AdminAuthLimiter:
 admin_auth_limiter = AdminAuthLimiter()
 
 
-def require_admin(x_api_key: str | None, client_ip: str = "unknown") -> None:
+def require_admin(x_api_key: str | None, client_ip: str = "unknown", allow_in_demo: bool = False) -> None:
     """Enforce constant-time X-API-Key auth with per-IP lockout; fail closed (403)."""
-    if config.DEMO_MODE:
+    if config.DEMO_MODE and not allow_in_demo:
         raise HTTPException(
             status_code=403,
             detail="Uploads and deletions are disabled in read-only demo mode.",

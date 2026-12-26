@@ -347,3 +347,30 @@ def test_admin_auth_lockout_after_five_failures_per_ip(client, monkeypatch):
 
     # Another IP is unaffected.
     assert client.delete("/documents/sample.pdf", headers=other_ip_good).status_code == 200
+
+
+def test_admin_debug_ip_auth_demo_mode_and_no_key_logging(client, monkeypatch, caplog):
+    # Disabled (403) when ADMIN_API_KEY is unset.
+    monkeypatch.setattr(config, "ADMIN_API_KEY", "")
+    assert client.get("/admin/debug/ip").status_code == 403
+
+    # Requires valid X-API-Key even in DEMO_MODE=true; rejects missing/wrong key with 401.
+    monkeypatch.setattr(config, "ADMIN_API_KEY", ADMIN_SECRET)
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 1)
+    assert client.get("/admin/debug/ip").status_code == 401
+    assert client.get("/admin/debug/ip", headers={"X-API-Key": "wrong"}).status_code == 401
+
+    with caplog.at_level(logging.INFO, logger="rag_api"):
+        resp = client.get(
+            "/admin/debug/ip",
+            headers={"X-API-Key": ADMIN_SECRET, "X-Forwarded-For": "1.2.3.4, 203.0.113.77"},
+        )
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "x_forwarded_for": "1.2.3.4, 203.0.113.77",
+        "client_ip": "203.0.113.77",
+        "trusted_proxy_count": 1,
+    }
+    assert ADMIN_SECRET not in caplog.text
+    assert "X-API-Key" not in caplog.text

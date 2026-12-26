@@ -79,6 +79,18 @@ def get_status(request: Request):
     )
 
 
+# Admin-only diagnostic endpoint to verify TRUSTED_PROXY_COUNT post-deploy.
+# Disabled (403) when ADMIN_API_KEY is unset; allowed in DEMO_MODE when keyed.
+@app.get("/admin/debug/ip")
+def debug_ip(request: Request, x_api_key: str | None = Header(default=None)):
+    require_admin(x_api_key, get_client_ip(request), allow_in_demo=True)
+    return {
+        "x_forwarded_for": ", ".join(request.headers.getlist("x-forwarded-for")),
+        "client_ip": get_client_ip(request),
+        "trusted_proxy_count": config.TRUSTED_PROXY_COUNT,
+    }
+
+
 # Plain def (not async def) so FastAPI runs blocking PDF/embedding work in a threadpool.
 @app.post("/upload", response_model=UploadResponse)
 def upload_pdf(request: Request, file: UploadFile = File(...), x_api_key: str | None = Header(default=None)):
