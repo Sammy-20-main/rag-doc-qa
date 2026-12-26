@@ -30,7 +30,7 @@ jobs:
           python -m pip install --upgrade pip==26.3.1
           pip install -r requirements-onnx.txt -r requirements-dev.txt
       - name: Run mocked security & embedding-backend tests
-        run: pytest tests/ -v
+        run: python -m pytest tests/ -v
 
   docker-512m:
     runs-on: ubuntu-latest
@@ -127,6 +127,8 @@ jobs:
           cat /tmp/stats.log || true
           echo "--- POST-LOAD STATS ---"
           docker stats --no-stream --format 'POST mem={{.MemUsage}} pct={{.MemPerc}} cpu={{.CPUPerc}}' rag-ci
+          echo "--- CGROUP MEMORY PEAK (bytes) ---"
+          docker exec rag-ci sh -c "cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes 2>/dev/null || echo unavailable"
           OOM=$(docker inspect rag-ci --format='{{.State.OOMKilled}}')
           echo "OOMKilled=$OOM"
           docker logs rag-ci
