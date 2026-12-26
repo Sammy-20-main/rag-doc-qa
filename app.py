@@ -69,12 +69,12 @@ async def unhandled_exception_handler(_request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 
 
-# Plain def because status checks are synchronous in-memory reads.
+# Plain def because status checks are synchronous reads of limiter state.
 @app.get("/status", response_model=StatusResponse)
-def get_status():
+def get_status(request: Request):
     return StatusResponse(
         uploads_enabled=uploads_enabled(),
-        daily_remaining=rate_limiter.daily_remaining(),
+        daily_remaining=rate_limiter.daily_remaining(get_client_ip(request)),
         demo_mode=config.DEMO_MODE,
     )
 

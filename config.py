@@ -12,8 +12,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-CHROMA_PATH = str(BASE_DIR / "chroma_db")
+DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
+CHROMA_PATH = os.getenv("CHROMA_PATH", str(BASE_DIR / "chroma_db"))
 
 # Single collection name shared by ingest.py and retrieve.py so both target
 # the same vector index.

@@ -244,7 +244,11 @@ class ChatRateLimiter:
                     conn.execute("CREATE INDEX IF NOT EXISTS idx_global_hits_ts ON global_chat_hits (ts)")
                 self._use_db = True
             except (OSError, sqlite3.Error) as exc:
-                logger.warning("Rate-limit DB unavailable (%s); falling back to in-memory.", type(exc).__name__)
+                logger.warning(
+                    "Rate-limit DB unavailable at %s (%s); falling back to in-memory.",
+                    self._db_path,
+                    type(exc).__name__,
+                )
 
     def _prune_mem(self, dq: deque[float], cutoff: float) -> None:
         while dq and dq[0] <= cutoff:
@@ -289,11 +293,23 @@ class ChatRateLimiter:
                 except (OSError, sqlite3.Error):
                     self._use_db = False
 
-    def daily_remaining(self) -> int:
+    def daily_remaining(self, client_ip: str | None = None) -> int:
+        """Return min(global remaining, visitor's per-IP daily remaining)."""
         now = time.time()
+        cutoff = now - _DAY_SEC
         with self._lock:
-            count, _ = self._load_global_hits(now - _DAY_SEC)
-            return max(0, config.GLOBAL_DAILY_CHAT_LIMIT - count)
+            count, _ = self._load_global_hits(cutoff)
+            global_rem = max(0, config.GLOBAL_DAILY_CHAT_LIMIT - count)
+            if client_ip is None:
+                return global_rem
+            ip_dq = self._ip_hits.get(client_ip)
+            if ip_dq is not None:
+                self._prune_mem(ip_dq, cutoff)
+                ip_count = len(ip_dq)
+            else:
+                ip_count = 0
+            ip_rem = max(0, config.CHAT_RATE_LIMIT_PER_DAY - ip_count)
+            return min(global_rem, ip_rem)
 
     def check_and_record(self, client_ip: str) -> tuple[bool, int, str]:
         now = time.time()

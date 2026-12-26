@@ -293,16 +293,40 @@ def test_global_daily_counter_persists_across_restart(tmp_path, monkeypatch):
     assert retry_after >= 1
 
 
-def test_global_daily_counter_falls_back_to_memory_if_unwritable(tmp_path, monkeypatch):
+def test_global_daily_counter_falls_back_to_memory_if_unwritable(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 2)
     # A regular file path used as a parent directory fails mkdir/connect cross-platform.
     blocker = tmp_path / "not_a_dir"
     blocker.write_text("file", encoding="utf-8")
-    limiter = security.ChatRateLimiter(db_path=blocker / "rate_limit.db")
+    with caplog.at_level(logging.WARNING, logger="rag_api"):
+        limiter = security.ChatRateLimiter(db_path=blocker / "rate_limit.db")
     assert limiter._use_db is False
+    assert "falling back to in-memory" in caplog.text.lower()
     assert limiter.check_and_record("1.2.3.4")[0] is True
     assert limiter.check_and_record("1.2.3.4")[0] is True
     assert limiter.check_and_record("1.2.3.4")[0] is False
+
+
+def test_status_daily_remaining_is_min_of_ip_and_global(client, monkeypatch):
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 1)
+    monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_MIN", 100)
+    monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_DAY", 3)
+    monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 30)
+    ip_a = {"X-Forwarded-For": "203.0.113.10"}
+    ip_b = {"X-Forwarded-For": "203.0.113.20"}
+
+    # Visitor A starts capped by per-IP (3), never the higher global (30).
+    assert client.get("/status", headers=ip_a).json()["daily_remaining"] == 3
+    assert client.post("/chat", headers=ip_a, json={"question": "q1"}).status_code == 200
+    assert client.post("/chat", headers=ip_a, json={"question": "q2"}).status_code == 200
+    assert client.get("/status", headers=ip_a).json()["daily_remaining"] == 1
+    # Visitor B still has full per-IP allowance (3), less than global remaining (28).
+    assert client.get("/status", headers=ip_b).json()["daily_remaining"] == 3
+
+    # When global remaining drops below per-IP remaining, global caps both visitors.
+    monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 3)
+    assert client.get("/status", headers=ip_a).json()["daily_remaining"] == 1
+    assert client.get("/status", headers=ip_b).json()["daily_remaining"] == 1
 
 
 def test_admin_auth_lockout_after_five_failures_per_ip(client, monkeypatch):
