@@ -158,6 +158,7 @@ export default function App() {
           messages={messages}
           sending={sending}
           hasDocuments={documents.length > 0}
+          dailyRemaining={status.daily_remaining}
           onPickPrompt={handleSend}
         />
 

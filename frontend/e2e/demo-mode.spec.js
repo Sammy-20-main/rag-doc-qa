@@ -11,7 +11,7 @@ test("demo mode hides upload & delete, shows read-only demo note and remaining q
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ uploads_enabled: false, daily_remaining: 42, demo_mode: true }),
+      body: JSON.stringify({ uploads_enabled: false, daily_remaining: 27, demo_mode: true }),
     })
   );
   await page.route("**/documents", (route) =>
@@ -25,11 +25,35 @@ test("demo mode hides upload & delete, shows read-only demo note and remaining q
   await page.goto("/");
   await page.waitForSelector(".doc-item");
   await expect(page.getByText("Read-only demo")).toBeVisible();
-  await expect(page.getByText("42 questions left today")).toBeVisible();
+  await expect(page.getByText("27 questions left today")).toBeVisible();
   await expect(page.locator('section[aria-label="Upload PDF"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Delete /i })).toHaveCount(0);
   await expect(page.locator("#admin-key-input")).toHaveCount(0);
   await page.screenshot({ path: "e2e/screenshots/07-demo-mode-desktop.png" });
+});
+
+test("demo quota reached shows empty-state notice and hides starter prompts", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/status", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ uploads_enabled: false, daily_remaining: 0, demo_mode: true }),
+    })
+  );
+  await page.route("**/documents", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ documents: SAMPLE_DOCS }),
+    })
+  );
+
+  await page.goto("/");
+  await page.waitForSelector(".doc-item");
+  await expect(page.getByRole("heading", { name: "Daily demo quota reached" })).toBeVisible();
+  await expect(page.getByText("0 questions left today")).toBeVisible();
+  await expect(page.locator(".starter-btn")).toHaveCount(0);
 });
 
 test("429 chat error shows friendly message with Retry-After seconds", async ({ page }) => {

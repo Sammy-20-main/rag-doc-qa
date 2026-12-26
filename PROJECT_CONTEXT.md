@@ -36,6 +36,7 @@ Keep core RAG logic cleanly separated from the CLI so Milestone 2 (FastAPI) can 
 - **Chunking & embedding window:** `CHUNK_SIZE=800, CHUNK_OVERLAP=160` (`TOP_K=6`) achieved `chunk_hit@6 = 1.000` (13/13) and `12/13` answer pass while staying inside `all-MiniLM-L6-v2`'s 256-token window (`1200` chars risks silent truncation).
 - **Similarity thresholds fail on in-domain unanswerables:** Unanswerable questions about the same document overlapped answerable scores (`[0.548..0.708]` vs `[0.433..0.770]` on tune split). Use grounded prompting rather than score cutoffs.
 - **Cross-encoder reranker cost:** `ms-marco-MiniLM-L-6-v2` (pool=30) added `+922 ms/query` and `+109.6 MB` RSS (tight for Render's 512 MB free tier) and regressed `chunk@6` (`1.000 -> 0.846`); kept the lean bi-encoder.
+- **Deployment memory & hosting (2026-12-26):** PyTorch `sentence-transformers` backend measured `539.8 MB` idle / `571.3 MB` peak RSS (exceeds 512 MB free tiers). `chromadb`'s built-in `ONNXMiniLM_L6_V2` measured `219.0 MB` idle / `235.2 MB` query peak RSS with exact 20-Q parity (`chunk@6=1.000`, `hit@1: 0.462 -> 0.692`) — awaiting approval to switch before deploying to Render Free. New Hugging Face Docker Spaces require PRO (`$9/mo`).
 
 ## Working Rules
 - Read `PROJECT_CONTEXT.md` and `TASKS.md` at the start of every session.

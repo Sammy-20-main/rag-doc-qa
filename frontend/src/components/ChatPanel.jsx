@@ -18,10 +18,11 @@ function prefersReducedMotion() {
  * - When a new assistant answer arrives, scrolls the TOP of that answer into view.
  * - When the user sends a message (or thinking starts), scrolls to show the pending state.
  */
-export default function ChatPanel({ messages, sending, hasDocuments, onPickPrompt }) {
+export default function ChatPanel({ messages, sending, hasDocuments, dailyRemaining, onPickPrompt }) {
   const scrollRef = useRef(null);
   const msgRefs = useRef(new Map());
   const prevLenRef = useRef(0);
+  const quotaReached = dailyRemaining === 0;
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -51,13 +52,15 @@ export default function ChatPanel({ messages, sending, hasDocuments, onPickPromp
       <div className="chat-inner">
         {messages.length === 0 ? (
           <section className="empty-chat" aria-label="Getting started">
-            <h2>Ask your documents anything</h2>
+            <h2>{quotaReached ? "Daily demo quota reached" : "Ask your documents anything"}</h2>
             <p className="empty-note">
-              {hasDocuments
-                ? "Pick a scope in the sidebar and ask a question, or try a starter prompt below."
-                : "Upload a PDF in the sidebar to index it, then ask grounded questions here."}
+              {quotaReached
+                ? "Today's free demo allowance has been used up. Please check back later once the quota resets."
+                : hasDocuments
+                  ? "Pick a scope in the sidebar and ask a question, or try a starter prompt below."
+                  : "Upload a PDF in the sidebar to index it, then ask grounded questions here."}
             </p>
-            {hasDocuments && (
+            {hasDocuments && !quotaReached && (
               <div className="starter-grid">
                 {STARTER_PROMPTS.map((prompt) => (
                   <button
