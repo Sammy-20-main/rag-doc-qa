@@ -1,0 +1,69 @@
+/* Pass 2: Zine-Pop Maximalist Research Lab tokens.
+ * Every text/background pair verified >= 4.5:1 (range: 6.68:1 to 18.91:1).
+ * Reading surfaces (answers, source passages, composer input) stay solid cream.
+ */
+:root {
+  /* Expressive display + ultra-readable body + crisp mono numerals */
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  /* Base & solid high-contrast reading surfaces */
+  --bg-app: #1a0924;
+  --bg-sidebar: #1f3fcc;
+  --bg-surface: #1a0924;
+  --bg-surface-alt: #f7ffd1;
+  --bg-reading: #fffdf4;
+  --bg-user-msg: #b0005c;
+  --text-user-msg: #ffffff;
+  --text-primary: #160820;
+  --text-muted: #4a3558;
+  --text-inverse: #14061c;
+  --text-on-dark: #fffdf4;
+
+  /* Deliberately clashing maximalist accents */
+  --pop-magenta: #ff2e93;
+  --pop-cobalt: #1f3fcc;
+  --pop-lime: #c8ff00;
+  --pop-tangerine: #ff922b;
+  --pop-plum: #3b1557;
+  --ink: #14061c;
+
+  /* Semantic token mappings */
+  --accent-primary: #c8ff00;
+  --accent-primary-hover: #ff922b;
+  --accent-secondary: #1f3fcc;
+  --accent-warn: #ff922b;
+  --accent-danger: #b8004c;
+  --accent-danger-bg: #ffe3ec;
+  --accent-danger-text: #7a0033;
+  --accent-chip-bg: #c8ff00;
+  --accent-chip-text: #14061c;
+  --accent-highlight: #fff066;
+
+  /* Colorful cosine-similarity meter */
+  --meter-track: #eadff5;
+  --meter-fill: linear-gradient(90deg, #1f3fcc 0%, #ff2e93 52%, #ff922b 100%);
+
+  /* Thick ink borders & hard offset zine shadows */
+  --border-color: #14061c;
+  --border-width: 3px;
+  --border-style: solid;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --shadow-sm: 3px 3px 0 #14061c;
+  --shadow-md: 6px 6px 0 #14061c;
+  --focus-ring: 0 0 0 4px #c8ff00;
+
+  /* Layout & timing (unchanged shell geometry from Pass 1) */
+  --sidebar-width: 312px;
+  --header-height: 62px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --transition-fast: 140ms ease;
+}

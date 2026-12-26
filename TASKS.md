@@ -33,11 +33,28 @@
     - **Tune (16):** `chunk@6=1.000`, `answer_pass=10/11` (up from `7/11`), `unanswerable_pass=4/5`
     - **Holdout (4):** `chunk@6=1.000`, `page@1=1.000`, `answer_pass=2/2`, `unanswerable_pass=2/2`
 
+- [2026-12-25] **Milestone 4 — Pass 1 (Functional React frontend in `frontend/`, plain token theme):**
+  - Pinned exact versions (`react@19.3.1`, `react-dom@19.3.1`, `react-markdown@10.1.0`, `vite@8.4.6`, `@vitejs/plugin-react@6.4.0`), `0` vulnerabilities, zero API keys in `frontend/`.
+  - Built `api.js` (reads `VITE_API_URL`, XHR upload progress + indexing phase, friendly `400/404/413/422/503` + network errors), tolerant `utils/citations.js` (`[file.pdf, p. 3]`, fullwidth `【...】`, `[p. 3]`, plain-text fallback), `Sidebar`, `UploadZone`, `DocumentList` (inline delete confirm, scope radio), `ChatPanel` (generic starter prompts), `MessageBubble` (`react-markdown` + clickable citation chips), `SourcesTray` (similarity meter + scroll highlight), `ChatInput`, and CSS tokens in `styles/tokens.css`.
+  - Verified `vite build` (277 ms), `citations.js` unit tests (all passed), and `react-markdown` `#cite-` button rendering. Browser visual testing pending user check before Pass 2.
+
+- [2026-12-26] **Milestone 4 — Pass 2 (Zine-Pop Maximalist skin in `frontend/`):**
+  - Updated `index.html` (Google Fonts: `Bricolage Grotesque`, `Atkinson Hyperlegible`, `JetBrains Mono`), `styles/tokens.css`, `main.jsx`, and mounted pure decorative components (`NoiseOverlay.jsx`, `MarqueeTicker.jsx`, `StickerBadge.jsx` — all `aria-hidden="true"`) in `App.jsx` with zero logic changes.
+  - Added `styles/maximal.css`: static tiled SVG speckle grain (no live `feTurbulence`, no animation), halftone dots + diagonal stripe sidebar, oversized rotated `01` numeral, marquee ticker (pauses on hover, stops on reduced-motion), ticket-stub source cards with colorful similarity meter, citation sticker badges, calm solid `.chat-composer`, and solid cream `#fffdf4` reading surfaces.
+  - Verified all 21 text/background pairs >= `4.5:1` (`6.68:1` to `18.91:1`, 0 failures) and `vite build` succeeded (`1.10s`).
+
+- [2026-12-26] **Milestone 4 — Full Playwright + axe-core verification (Pass 1 + Pass 2):**
+  - Added pinned devDependencies `@playwright/test@1.66.1` and `@axe-core/playwright@4.14.1` (not runtime deps). Re-runnable with one command: `cd frontend; npm run test:e2e` (`e2e/layout.spec.js`), plus `e2e/real-backend.spec.js` against live `uvicorn`.
+  - **6/6 tests passed** across `1440x900`, `768x1024`, and `375x812`: exact viewport lock (`scrollHeight === innerHeight`, `scrollWidth <= innerWidth`, single `chat-scroll` region, `composerBottom === innerHeight`), independent `.doc-list` scroll (`uploadMovedPx: 0`), newest answer top visible, internal `.source-text` scroll (`180px`), mobile drawer (button/Escape/backdrop), citation chip highlight, all 3 Google Fonts loaded (`Bricolage Grotesque`, `Atkinson Hyperlegible`, `JetBrains Mono`), `prefers-reduced-motion: reduce` stops marquee & entrances, visible Tab focus rings, and **0 `axe-core` violations** across empty, answer+tray, and mobile drawer states.
+  - **Fixes from visual + E2E audit:** moved static SVG grain behind `.chat-inner` so zero speckles cross solid cream reading cards; single-line `375px` header buttons; shadow breathing room on `.doc-list` and below rotated `01` numeral; `line-height: 1.72` for rotated citation chips; fixed `Escape` cancel in `DocumentList.jsx` via `window` listener while `confirmFile` is set; added `tabIndex={0}` on `.source-text` in `SourcesTray.jsx` to clear `scrollable-region-focusable`. (`api.js` and `citations.js` untouched.)
+  - **Real backend test passed** (`Only PDF files are supported.` on `.txt`, temp PDF upload + scoped chat answering `INR 5 per book per day` + `Escape` cancel + delete resetting scope + friendly network error banner).
+  - Screenshots saved in `frontend/e2e/screenshots/`.
+
 ## In Progress
-- None — Milestone 3 (Retrieval Quality) is complete. Waiting for approval on Milestone 4 (React chat UI).
+- None — Milestone 4 (frontend + E2E verification) is complete. Ready for unseen eval or deployment.
 
 ## Next
-- React chat UI (upload PDF, list/delete documents, document scoping dropdown, chat with page citations + expandable source chunks).
+- Populate `eval/questions_unseen.json` with new PDFs in `data/` and run one blind eval without changing settings.
 - Deploy (Render + Vercel) and write `README.md` with architecture diagram and eval numbers.
 
 ## Known Issues
