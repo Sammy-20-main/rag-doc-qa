@@ -5,6 +5,7 @@ Separated from the CLI so FastAPI can call ingest_pdf() directly later.
 
 from collections import Counter
 from pathlib import Path
+import re
 import chromadb
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
@@ -58,15 +59,46 @@ def chunk_text(text: str, size: int = config.CHUNK_SIZE, overlap: int = config.C
     return chunks
 
 
+def _norm_line(line: str) -> str:
+    """Normalize whitespace and digits so page numbers match across running headers."""
+    return re.sub(r"\d+", "#", " ".join(line.split())).lower()
+
+
+def strip_repeated_headers_footers(pages_text: list[str]) -> list[str]:
+    """Drop header/footer lines repeated in the top/bottom 2 lines of >=50% of pages."""
+    if len(pages_text) < 2:
+        return pages_text
+    edge_counts: Counter[str] = Counter()
+    page_lines = [[ln.strip() for ln in t.splitlines() if ln.strip()] for t in pages_text]
+    for lines in page_lines:
+        edges = set(_norm_line(ln) for ln in (lines[:2] + lines[-2:]))
+        edge_counts.update(edges)
+    threshold = max(2, (len(pages_text) + 1) // 2)
+    repeated = {ln for ln, cnt in edge_counts.items() if cnt >= threshold}
+    if not repeated:
+        return pages_text
+    cleaned_pages = []
+    for lines in page_lines:
+        kept = [
+            ln for idx, ln in enumerate(lines)
+            if not ((idx < 2 or idx >= len(lines) - 2) and _norm_line(ln) in repeated)
+        ]
+        cleaned_pages.append("\n".join(kept))
+    return cleaned_pages
+
+
 def ingest_pdf(pdf_path: str | Path) -> int:
     """Read a PDF page by page, embed its chunks, and upsert into ChromaDB."""
     path = Path(pdf_path)
     if not path.is_file():
         raise FileNotFoundError(f"PDF not found: {path}")
     reader = PdfReader(str(path))
+    raw_pages = [page.extract_text() or "" for page in reader.pages]
+    # Remove running headers/footers before chunking so boilerplate doesn't dilute embeddings.
+    clean_pages = strip_repeated_headers_footers(raw_pages)
     ids, texts, metadatas = [], [], []
-    for page_num, page in enumerate(reader.pages, start=1):
-        for idx, chunk in enumerate(chunk_text(page.extract_text() or "")):
+    for page_num, page_text in enumerate(clean_pages, start=1):
+        for idx, chunk in enumerate(chunk_text(page_text)):
             # Deterministic IDs make re-ingesting the same PDF idempotent.
             ids.append(f"{path.stem}_p{page_num}_c{idx}")
             texts.append(chunk)

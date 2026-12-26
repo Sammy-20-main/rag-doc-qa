@@ -33,6 +33,9 @@ Keep core RAG logic cleanly separated from the CLI so Milestone 2 (FastAPI) can 
 - **Single source of truth for models:** Never hardcode model names outside `config.py`, and make `LLM_MODEL` overridable via `.env`.
 - **Current Groq model:** `openai/gpt-oss-120b` (fallback: `qwen/qwen3.6-27b`).
 - **Verify external APIs:** Always verify third-party model names and API details against current docs, not memory.
+- **Chunking & embedding window:** `CHUNK_SIZE=800, CHUNK_OVERLAP=160` (`TOP_K=6`) achieved `chunk_hit@6 = 1.000` (13/13) and `12/13` answer pass while staying inside `all-MiniLM-L6-v2`'s 256-token window (`1200` chars risks silent truncation).
+- **Similarity thresholds fail on in-domain unanswerables:** Unanswerable questions about the same document overlapped answerable scores (`[0.548..0.708]` vs `[0.433..0.770]` on tune split). Use grounded prompting rather than score cutoffs.
+- **Cross-encoder reranker cost:** `ms-marco-MiniLM-L-6-v2` (pool=30) added `+922 ms/query` and `+109.6 MB` RSS (tight for Render's 512 MB free tier) and regressed `chunk@6` (`1.000 -> 0.846`); kept the lean bi-encoder.
 
 ## Working Rules
 - Read `PROJECT_CONTEXT.md` and `TASKS.md` at the start of every session.

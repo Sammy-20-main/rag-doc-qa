@@ -28,13 +28,15 @@ EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 
-# 500-char chunks are small enough to keep retrieval focused, while a 100-char
-# overlap prevents facts split across chunk boundaries from being lost.
-CHUNK_SIZE = 500
-CHUNK_OVERLAP = 100
+# 800-char chunks (~160-200 tokens) fit inside all-MiniLM-L6-v2's 256-token
+# window while avoiding splitting multi-sentence facts (beat 500 and 1200 in eval).
+# Overridable via .env so we can benchmark chunking without editing code.
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "800"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "160"))
 
 # Default number of nearest chunks passed to the LLM as grounding context.
-TOP_K = 4
+# Sweeping 4, 5, 6, 8 showed TOP_K=6 achieves 1.000 chunk_hit at 800/160.
+TOP_K = int(os.getenv("TOP_K", "6"))
 
 # Comma-separated frontend origins allowed by CORS (defaults to Vite & CRA ports).
 _default_origins = "http://localhost:5173,http://localhost:3000"

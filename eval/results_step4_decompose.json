@@ -1,0 +1,817 @@
+{
+  "summary": {
+    "all": {
+      "count": 20,
+      "answerable": 13,
+      "avg_retrieval_ms": 305.7,
+      "hit_rate@1": 0.462,
+      "chunk_hit@1": 0.385,
+      "hit_rate@3": 0.846,
+      "chunk_hit@3": 0.615,
+      "hit_rate@4": 0.923,
+      "chunk_hit@4": 0.692,
+      "hit_rate@5": 0.923,
+      "chunk_hit@5": 0.769,
+      "hit_rate@6": 0.923,
+      "chunk_hit@6": 1.0,
+      "hit_rate@8": 1.0,
+      "chunk_hit@8": 1.0,
+      "hit_rate@20": 1.0,
+      "chunk_hit@20": 1.0,
+      "hit_rate@30": 1.0,
+      "chunk_hit@30": 1.0
+    },
+    "tune": {
+      "count": 16,
+      "answerable": 11,
+      "avg_retrieval_ms": 376.0,
+      "hit_rate@1": 0.364,
+      "chunk_hit@1": 0.364,
+      "hit_rate@3": 0.818,
+      "chunk_hit@3": 0.545,
+      "hit_rate@4": 0.909,
+      "chunk_hit@4": 0.636,
+      "hit_rate@5": 0.909,
+      "chunk_hit@5": 0.727,
+      "hit_rate@6": 0.909,
+      "chunk_hit@6": 1.0,
+      "hit_rate@8": 1.0,
+      "chunk_hit@8": 1.0,
+      "hit_rate@20": 1.0,
+      "chunk_hit@20": 1.0,
+      "hit_rate@30": 1.0,
+      "chunk_hit@30": 1.0
+    },
+    "holdout": {
+      "count": 4,
+      "answerable": 2,
+      "avg_retrieval_ms": 24.7,
+      "hit_rate@1": 1.0,
+      "chunk_hit@1": 0.5,
+      "hit_rate@3": 1.0,
+      "chunk_hit@3": 1.0,
+      "hit_rate@4": 1.0,
+      "chunk_hit@4": 1.0,
+      "hit_rate@5": 1.0,
+      "chunk_hit@5": 1.0,
+      "hit_rate@6": 1.0,
+      "chunk_hit@6": 1.0,
+      "hit_rate@8": 1.0,
+      "chunk_hit@8": 1.0,
+      "hit_rate@20": 1.0,
+      "chunk_hit@20": 1.0,
+      "hit_rate@30": 1.0,
+      "chunk_hit@30": 1.0
+    }
+  },
+  "results": [
+    {
+      "id": 1,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the overdue fine per book per day?",
+      "expected_pages": [
+        2
+      ],
+      "top1_similarity": 0.4708,
+      "retrieved_pages@8": [
+        2,
+        3,
+        3,
+        1,
+        5,
+        4,
+        4,
+        5
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 2090.3,
+      "subqueries": [
+        "What is the overdue fine per book per day?"
+      ]
+    },
+    {
+      "id": 2,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "Who is the campus director of Northstar University?",
+      "expected_pages": [
+        1
+      ],
+      "top1_similarity": 0.6151,
+      "retrieved_pages@8": [
+        1,
+        5,
+        3,
+        4,
+        4,
+        3,
+        2,
+        5
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 23.1,
+      "subqueries": [
+        "Who is the campus director of Northstar University?"
+      ]
+    },
+    {
+      "id": 3,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the semester fee for a premium hostel room?",
+      "expected_pages": [
+        3
+      ],
+      "top1_similarity": 0.4327,
+      "retrieved_pages@8": [
+        3,
+        3,
+        2,
+        1,
+        5,
+        4,
+        5,
+        4
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 29.0,
+      "subqueries": [
+        "What is the semester fee for a premium hostel room?"
+      ]
+    },
+    {
+      "id": 4,
+      "file": "RAG_Test_Document.pdf",
+      "split": "holdout",
+      "question": "For how many days are student project backups retained?",
+      "expected_pages": [
+        5
+      ],
+      "top1_similarity": 0.5468,
+      "retrieved_pages@8": [
+        5,
+        5,
+        2,
+        4,
+        1,
+        4,
+        3,
+        3
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 28.3,
+      "subqueries": [
+        "For how many days are student project backups retained?"
+      ]
+    },
+    {
+      "id": 5,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "A team receives the maximum Aurora Innovation Grant, spends 60% on prototype materials, and has four library books overdue by seven days. What is the library fine, how much would remain if the fine were hypothetically deducted from the unspent grant, and how many GPU hours can the team reserve over four weeks?",
+      "expected_pages": [
+        2,
+        4
+      ],
+      "top1_similarity": 0.5436,
+      "retrieved_pages@8": [
+        4,
+        2,
+        4,
+        5,
+        3,
+        3,
+        1,
+        5
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 1541.8,
+      "subqueries": [
+        "Maximum amount of the Aurora Innovation Grant",
+        "Library fine per overdue book per day for a seven\u2011day overdue period",
+        "Cost per GPU hour and reservation limits for a grant over four weeks"
+      ]
+    },
+    {
+      "id": 6,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the deadline to apply for the Aurora Innovation Grant, and when and where must recipients demonstrate their prototypes?",
+      "expected_pages": [
+        1,
+        4
+      ],
+      "top1_similarity": 0.5849,
+      "retrieved_pages@8": [
+        4,
+        4,
+        1,
+        5,
+        2,
+        3,
+        3,
+        5
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 693.1,
+      "subqueries": [
+        "Aurora Innovation Grant application deadline",
+        "Aurora Innovation Grant prototype demonstration date",
+        "Aurora Innovation Grant prototype demonstration location"
+      ]
+    },
+    {
+      "id": 7,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the password for the Northstar-Student Wi-Fi network?",
+      "expected_pages": [],
+      "top1_similarity": 0.638,
+      "retrieved_pages@8": [
+        5,
+        5,
+        1,
+        3,
+        4,
+        3,
+        2,
+        4
+      ],
+      "hits_at_k": {},
+      "must_contain_hit_at_k": {},
+      "retrieval_ms": 23.9,
+      "subqueries": [
+        "What is the password for the Northstar-Student Wi-Fi network?"
+      ]
+    },
+    {
+      "id": 8,
+      "file": "RAG_Test_Document.pdf",
+      "split": "holdout",
+      "question": "What is the annual salary of the campus director?",
+      "expected_pages": [],
+      "top1_similarity": 0.3348,
+      "retrieved_pages@8": [
+        1,
+        5,
+        5,
+        3,
+        3,
+        4,
+        4,
+        2
+      ],
+      "hits_at_k": {},
+      "must_contain_hit_at_k": {},
+      "retrieval_ms": 22.5,
+      "subqueries": [
+        "What is the annual salary of the campus director?"
+      ]
+    },
+    {
+      "id": 9,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "Why cannot a tenant's predicate using lower(email) serve as an index condition in the motivating RLS example?",
+      "expected_pages": [
+        2
+      ],
+      "top1_similarity": 0.6855,
+      "retrieved_pages@8": [
+        1,
+        8,
+        2,
+        2,
+        2,
+        2,
+        1,
+        8
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": false,
+        "4": false,
+        "5": false,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 25.5,
+      "subqueries": [
+        "Why cannot a tenant's predicate using lower(email) serve as an index condition in the motivating RLS example?"
+      ]
+    },
+    {
+      "id": 10,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "Which PostgreSQL command does the what-if engine use to assume a statement's database role before requesting its plan?",
+      "expected_pages": [
+        3
+      ],
+      "top1_similarity": 0.5365,
+      "retrieved_pages@8": [
+        3,
+        3,
+        2,
+        4,
+        3,
+        3,
+        2,
+        9
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": false,
+        "4": false,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 23.5,
+      "subqueries": [
+        "Which PostgreSQL command does the what-if engine use to assume a statement's database role before requesting its plan?"
+      ]
+    },
+    {
+      "id": 11,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What are the two scoring rules used by RA's greedy index selection algorithm?",
+      "expected_pages": [
+        4
+      ],
+      "top1_similarity": 0.5428,
+      "retrieved_pages@8": [
+        8,
+        2,
+        5,
+        4,
+        4,
+        5,
+        6,
+        4
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": false,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": false,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 23.4,
+      "subqueries": [
+        "What are the two scoring rules used by RA's greedy index selection algorithm?"
+      ]
+    },
+    {
+      "id": 12,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "holdout",
+      "question": "Why does role-aware tuning provide little improvement under the P3 membership sub-query policy?",
+      "expected_pages": [
+        5
+      ],
+      "top1_similarity": 0.5709,
+      "retrieved_pages@8": [
+        5,
+        3,
+        9,
+        2,
+        1,
+        3,
+        8,
+        3
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 23.9,
+      "subqueries": [
+        "Why does role-aware tuning provide little improvement under the P3 membership sub-query policy?"
+      ]
+    },
+    {
+      "id": 13,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What geometric-mean speedup did RA achieve over POLICY+PRIV for the P2 tenant-and-region policy in the pooled paired comparison, as reported in Table V?",
+      "expected_pages": [
+        8
+      ],
+      "top1_similarity": 0.7702,
+      "retrieved_pages@8": [
+        5,
+        6,
+        5,
+        7,
+        6,
+        6,
+        8,
+        6
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": false,
+        "4": false,
+        "5": false,
+        "6": false,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": true,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 521.5,
+      "subqueries": [
+        "geometric-mean speedup RA over POLICY+PRIV for P2 tenant-and-region policy in pooled paired comparison Table V"
+      ]
+    },
+    {
+      "id": 14,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What sample fraction is used by the paper's alternative index-size estimation model?",
+      "expected_pages": [
+        7
+      ],
+      "top1_similarity": 0.4422,
+      "retrieved_pages@8": [
+        1,
+        7,
+        8,
+        5,
+        9,
+        7,
+        6,
+        6
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": false,
+        "4": false,
+        "5": false,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 24.9,
+      "subqueries": [
+        "What sample fraction is used by the paper's alternative index-size estimation model?"
+      ]
+    },
+    {
+      "id": 15,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "Under P1, how much of PRIV's built-index storage was unused by tenant test queries, out of its total storage, and at a budget of 0.25 times the heap size what was RA's geometric-mean latency using HypoPG estimates versus sample-based estimates?",
+      "expected_pages": [
+        6,
+        7
+      ],
+      "top1_similarity": 0.6828,
+      "retrieved_pages@8": [
+        6,
+        7,
+        1,
+        7,
+        6,
+        7,
+        6,
+        5
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "4": true,
+        "5": true,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "must_contain_hit_at_k": {
+        "1": false,
+        "3": false,
+        "4": false,
+        "5": false,
+        "6": true,
+        "8": true,
+        "20": true,
+        "30": true
+      },
+      "retrieval_ms": 905.2,
+      "subqueries": [
+        "Under P1, what proportion or amount of PRIV's built-index storage was unused by tenant test queries out of its total storage?",
+        "At a budget of 0.25 times the heap size, what was RA's geometric-mean latency using HypoPG estimates compared to sample-based estimates?"
+      ]
+    },
+    {
+      "id": 16,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "holdout",
+      "question": "What geometric-mean speedup did RA achieve over PRIV on PostgreSQL 17 under P1?",
+      "expected_pages": [],
+      "top1_similarity": 0.7288,
+      "retrieved_pages@8": [
+        5,
+        6,
+        5,
+        8,
+        8,
+        6,
+        8,
+        8
+      ],
+      "hits_at_k": {},
+      "must_contain_hit_at_k": {},
+      "retrieval_ms": 24.0,
+      "subqueries": [
+        "What geometric-mean speedup did RA achieve over PRIV on PostgreSQL 17 under P1?"
+      ]
+    },
+    {
+      "id": 17,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the fine for losing a library card at the Atlas Library?",
+      "expected_pages": [],
+      "top1_similarity": 0.583,
+      "retrieved_pages@8": [
+        2,
+        5,
+        5,
+        3,
+        3,
+        4,
+        1,
+        4
+      ],
+      "hits_at_k": {},
+      "must_contain_hit_at_k": {},
+      "retrieval_ms": 20.7,
+      "subqueries": [
+        "What is the fine for losing a library card at the Atlas Library?"
+      ]
+    },
+    {
+      "id": 18,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "Who heads the School of Computing at Northstar University?",
+      "expected_pages": [],
+      "top1_similarity": 0.5476,
+      "retrieved_pages@8": [
+        1,
+        5,
+        4,
+        3,
+        4,
+        3,
+        5,
+        2
+      ],
+      "hits_at_k": {},
+      "must_contain_hit_at_k": {},
+      "retrieval_ms": 23.8,
+      "subqueries": [
+        "Who heads the School of Computing at Northstar University?"
+      ]
+    },
+    {
+      "id": 19,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What geometric-mean speedup did RA achieve over PRIV on MySQL under P1?",
+      "expected_pages": [],
+      "top1_similarity": 0.7075,
+      "retrieved_pages@8": [
+        5,
+        6,
+        8,
+        8,
+        5,
+        8,
+        6,
+        6
+      ],
+      "hits_at_k": {},
+      "must_contain_hit_at_k": {},
+      "retrieval_ms": 24.8,
+      "subqueries": [
+        "What geometric-mean speedup did RA achieve over PRIV on MySQL under P1?"
+      ]
+    },
+    {
+      "id": 20,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What was RA's measured insert throughput in rows per second under P1?",
+      "expected_pages": [],
+      "top1_similarity": 0.5976,
+      "retrieved_pages@8": [
+        5,
+        8,
+        8,
+        5,
+        8,
+        6,
+        5,
+        6
+      ],
+      "hits_at_k": {},
+      "must_contain_hit_at_k": {},
+      "retrieval_ms": 21.5,
+      "subqueries": [
+        "What was RA's measured insert throughput in rows per second under P1?"
+      ]
+    }
+  ]
+}

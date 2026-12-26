@@ -17,7 +17,7 @@ from ingest import get_embedder, list_documents
 from retrieve import retrieve_chunks
 
 QUESTIONS_PATH = config.BASE_DIR / "eval" / "questions.json"
-KS = (1, 3, 5, 8, 20, 30)
+KS = (1, 3, 4, 5, 6, 8, 20, 30)
 JUDGE_PROMPT = (
     "You are a strict grading judge. Compare the model answer to the expected answer "
     "for the given question. Respond ONLY with JSON: "
