@@ -1,0 +1,200 @@
+# RAG Document Q&A
+
+Upload PDFs, ask questions, and get grounded answers with clickable page citations. Built with **FastAPI**, **ChromaDB** (`cosine`), local **`all-MiniLM-L6-v2`** embeddings (dual **PyTorch / ONNX** backend), **Groq** generation (`openai/gpt-oss-120b`), and a **React + Vite** UI with zero component libraries.
+
+![Answer with expandable sources tray and clickable citation chips](docs/screenshots/02-answer-sources.png)
+
+> **Live Demo:** `[TODO]` *(Free-tier backend sleeps after 15 min idle — the first request may take about a minute to wake up.)*
+
+More views: [empty state](docs/screenshots/01-empty-state.png) · [mobile chat](docs/screenshots/03-mobile-chat.png) · [mobile drawer](docs/screenshots/04-mobile-drawer.png) · [read-only demo mode](docs/screenshots/05-demo-mode-readonly.png)
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Browser (React + Vite on Cloudflare Pages)"] -->|"HTTPS + CORS / CSP"| API["FastAPI (Render Free Docker, 512 MiB)"]
+    subgraph Backend["Single-worker container (app:app)"]
+        API --> SEC["security.py (API key, IP/global rate limits, PDF checks)"]
+        API --> RET["retrieve.py (cosine search, optional file filter)"]
+        API --> GEN["generate.py (chronological order, overlap dedupe, citations)"]
+        API --> ING["ingest.py (header strip, word-boundary 800/160 chunks, batch 16)"]
+        WU["embedder-warmup daemon thread"] -.->|"preloads ONNX"| EMB["ONNXMiniLM_L6_V2 (384-dim, offline baked)"]
+        ING --> EMB
+        RET --> EMB
+        ING --> DB[("ChromaDB (cosine, metadata backend guard)")]
+        RET --> DB
+        SEC --> SQL[("SQLite daily quota (/tmp/rate_limit.db)")]
+    end
+    GEN -->|"Groq API"| LLM["openai/gpt-oss-120b"]
+```
+
+---
+
+## Features
+
+- **Document scoping:** Query across all ingested PDFs or scope answers to a single file (`file` filter in `POST /chat` via ChromaDB `where={"source": file}`; `404` on unknown files).
+- **Clean ingestion:** Repeated running headers/footers stripped automatically, word-boundary overlapping chunks (`CHUNK_SIZE=800`, `CHUNK_OVERLAP=160`), batched embedding (`16`), and stale-chunk cleanup (embeddings computed before delete + `upsert()`).
+- **Grounded answers with clickable citations:** Enforces exact entity/version matching, chronological `(source, page, chunk_index)` ordering with overlap deduplication, and `[file.pdf, p. X]` citations rendered as clickable chips that open and highlight the matching source card.
+- **Dual embedding backend (`EMBEDDING_BACKEND=torch|onnx`):** Local dev defaults to `torch` (`sentence-transformers`); Docker installs only `onnx` (Chroma's `ONNXMiniLM_L6_V2`, lazy-imported so `torch` is never loaded), cutting idle RSS from `539.8 MB` to `219.0 MB` ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). A metadata guard refuses to mix indexes built with different backends.
+- **Responsive React UI:** Plain CSS with design tokens, viewport-locked chat thread (`100dvh`), independent document list scroll, tolerant citation parsing, inline delete confirm, `prefers-reduced-motion`, and zero axe-core violations ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
+- **Read-only public demo mode:** `DEMO_MODE=true` hides upload/delete controls, surfaces remaining daily quota (`min(per-IP, global)`), and bakes only the synthetic `demo_docs/RAG_Test_Document.pdf` into the image.
+
+---
+
+## How Retrieval Quality Was Measured
+
+Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/questions.json)) spanning two PDFs (`10` questions on a synthetic 5-page campus handbook, `10` on a technical PostgreSQL RLS research paper): **`13` answerable / `7` unanswerable**, split into **`16` `tune` (`11` ans / `5` unans)** and **`4` `holdout` (`2` ans / `2` unans)**.
+
+- **`hit_rate@k`:** `1` only when **ALL** expected pages appear in the top-`k` retrieved chunks.
+- **`chunk_hit@k`:** `1` only when **ALL** `must_contain` answer strings appear across the **union** of the top-`k` chunk texts.
+- **LLM judge (`temperature=0`):** Scores full-pipeline answers (`answer_pass`) and abstentions on unanswerable questions (`unanswerable_pass`).
+- **One change at a time:** Swept `TOP_K`, added header/footer stripping, swept chunk size (`500/100`, `800/160`, `1200/240`), hardened grounding/citation rules, and tested (then rejected) query decomposition, cross-encoder reranking, and similarity thresholds.
+- **Full evidence ledger:** See [docs/NUMBERS.md](docs/NUMBERS.md) for sample sizes and limitations of every metric.
+
+---
+
+## Results
+
+### Tuned-On Split (`tune`, `n = 16`: `11` answerable / `5` unanswerable)
+
+| Run | `chunk_hit@4` | `chunk_hit@6` | `hit_rate@6` | `chunk_hit@8` | `avg_retrieval_ms` | `answer_pass` | `unanswerable_pass` | Source |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Baseline (`500/100`, `k=4`) | `0.455` (`5/11`) | `0.727` (`8/11`) | `1.000` | `0.818` | `27.7` | `7/11` | `4/5` | [results_baseline.json](eval/results_baseline.json), [results_baseline_v2.json](eval/results_baseline_v2.json) |
+| + Header/footer strip (`500/100`) | `0.545` | `0.727` | `1.000` | `0.818` | `26.4` | — | — | [results_step2_headers.json](eval/results_step2_headers.json) |
+| + `800/160` chunks | `0.636` | **`1.000`** (`11/11`) | `0.909` | **`1.000`** | `23.4` | — | — | [results_step3_c800.json](eval/results_step3_c800.json) |
+| **Final (`800/160`, `k=6`, hardened prompt)** | `0.636` | **`1.000`** (`11/11`) | `0.909` | **`1.000`** | `25.3` | **`10/11`** | **`4/5`** | [results_final.json](eval/results_final.json) |
+
+### Holdout Split (`holdout`, `n = 4`: `2` answerable / `2` unanswerable)
+
+| Run | `hit_rate@1` | `chunk_hit@4` | `chunk_hit@6` | `hit_rate@6` | `avg_retrieval_ms` | `answer_pass` | `unanswerable_pass` | Source |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Baseline (`500/100`, `k=4`) | `0.500` | `0.500` (`1/2`) | `0.500` (`1/2`) | `1.000` | `26.7` | `2/2` | `2/2` | [results_baseline.json](eval/results_baseline.json), [results_baseline_v2.json](eval/results_baseline_v2.json) |
+| **Final (`800/160`, `k=6`, hardened prompt)** | **`1.000`** | **`1.000`** | **`1.000`** (`2/2`) | **`1.000`** | `23.0` | **`2/2`** | **`2/2`** | [results_final.json](eval/results_final.json) |
+
+*Combined (`n=20`):* `answer_pass` improved **`9/13 -> 12/13`** (+3 flips, 0 regressions), `unanswerable_pass` stayed `6/7`, `chunk_hit@6` rose **`0.692 -> 1.000`**, `avg_retrieval_ms` = `24.9 ms`, `avg_total_ms` = `6,664.1 ms` ([results_final.json](eval/results_final.json)). Per-document breakdown: technical paper (`n=10`) `chunk@6=7/7`, `answer_pass=7/7`, `unanswerable_pass=2/3`; synthetic handbook (`n=10`) `chunk@6=6/6`, `answer_pass=5/6`, `unanswerable_pass=4/4`.
+
+- **Held-out narrative story evaluation (`after` config):** `[TODO]`
+
+---
+
+## What Did Not Work
+
+- **`CHUNK_SIZE=1200, OVERLAP=240`:** Dropped `chunk_hit@6` to `0.923` (vs `1.000` at `800/160`, `22.0 ms`, [results_step3_c1200.json](eval/results_step3_c1200.json)) and risks exceeding `all-MiniLM-L6-v2`'s 256-token window.
+- **Factual query decomposition (Step 4):** Produced **`0` flips across all `k`** while adding **`+283.1 ms/query`** (`22.6 -> 305.7 ms`, [results_step4_decompose.json](eval/results_step4_decompose.json)) plus an extra Groq call. Comparison-only decomposition remains behind `DECOMPOSE_COMPARISONS=false` until validated on Q3: `[TODO]`.
+- **Cross-encoder reranker (`ms-marco-MiniLM-L-6-v2`, pool=30):** Helped `chunk@1` (`0.385 -> 0.538`) and `chunk@5` (`0.769 -> 0.846`), **but regressed `chunk@6` (`1.000 -> 0.846`) and `chunk@8` (`1.000 -> 0.923`)**, added **`+922.3 ms/query`** (`954.7 ms` total, [results_step6_rerank.json](eval/results_step6_rerank.json)), and pushed RSS up `+109.6 MB` (`387.1 -> 496.7 MB` printed in stdout; JSON recorded `0.0`, [docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
+- **Cosine similarity threshold (Step 7):** On `tune`, answerable scores (`[0.4327, 0.7702]`) overlapped unanswerable scores (`[0.5476, 0.7075]`). At `thr=0.55`, only `1/5` unanswerables were blocked while dropping `6/11` answerables ([results_step3_c800.json](eval/results_step3_c800.json), [experiments/analyze_threshold.py](experiments/analyze_threshold.py)).
+- **`MIN_CHUNK_LEN >= 100`:** Dropped short tail chunks (`40` and `32` chars) containing factual values ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
+- **Blanket narrative prompt rules (Exp 2):** Regressed dev passes from `3/12` (Exp 1) to `2/12` (`34/57` facts, `0/12` false abstentions, [docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
+
+---
+
+## Known Limitations
+
+- **Holdout leakage on the 20-Q benchmark:** The 4-question `holdout` split was visible when selecting `CHUNK_SIZE=800` and `TOP_K=6`. [eval/questions_unseen.json](eval/questions_unseen.json) is a blank 10-question template for a true blind test.
+- **Saturated factual eval for decomposition:** Step 4 ran after `800/160` already hit `chunk@6=1.000`.
+- **Two strict-judge misses in `results_final.json`:** One unanswerable wrong-entity query still leads with the other entity's metric before stating the requested entity is absent; one 3-part query answered all three values but omitted a scope caveat ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
+- **Narrative PDFs & illustrations:** Text extraction ignores embedded illustrations, untagged dialogue complicates speaker attribution, and held-out story results after fixes are `[TODO]`.
+- **Single shared document library:** No per-user accounts or isolated collections.
+- **Free-tier hosting tradeoffs:** Render Free sleeps after 15 min idle (30–60 s wake) and uses ephemeral disk (`/tmp/rate_limit.db` resets on container replacement).
+- **Transitive `pip-audit` advisories:** `chromadb 1.5.9` and `orjson 3.13.0` currently have upstream advisories with no published fix versions (server/RBAC/multi-tenant flaws are not applicable to embedded `PersistentClient`; `pip` itself was upgraded to `26.3.1`).
+
+---
+
+## Security Notes
+
+- **Admin auth (fail-closed):** `POST /upload`, `DELETE /documents/{file}`, and `GET /admin/debug/ip` require an `X-API-Key` header verified with `hmac.compare_digest`. Leaving `ADMIN_API_KEY` unset — or setting `DEMO_MODE=true` — disables upload/delete with `403`. Failed attempts trigger a per-IP lockout (`5` failures → `900s` `429`).
+- **Rate limiting & quota protection:** Sliding-window per-IP limits (`10/min`, `40/day`) plus a SQLite-persisted global daily budget (`30/day` default, `Retry-After` on `429`, in-memory fallback with `WARNING` log if unwritable).
+- **Proxy-aware IP extraction:** `TRUSTED_PROXY_COUNT` defaults to `0` (ignores `X-Forwarded-For` to prevent spoofing); set to `1` behind Render and verify with `/admin/debug/ip` ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+- **Upload & PDF hardening:** `%PDF` magic bytes check, `20 MB` cap (`413`), page/text/chunk/document/storage limits, and strict filename sanitization rejecting path traversal.
+- **Safe logging, CORS & CSP:** Never logs `Authorization`, `X-API-Key`, or secrets; wildcard CORS `*` stripped; strict CSP and security headers in [frontend/public/_headers](frontend/public/_headers) verified by `frontend/e2e/csp.spec.js`.
+- **Supply chain:** Reproducible Linux image installs from [requirements-onnx-lock.txt](requirements-onnx-lock.txt) with `--require-hashes`, non-root `appuser` (UID `1000`), and full-history `gitleaks` scanning on every CI push.
+
+---
+
+## Run Locally (Windows PowerShell)
+
+```powershell
+# 1. Create and activate venv, install deps
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# 2. Configure environment (paste your own Groq key in .env; never commit it)
+Copy-Item .env.example .env
+
+# 3. CLI usage (Milestone 1)
+python cli.py ingest demo_docs\RAG_Test_Document.pdf
+python cli.py ask --file RAG_Test_Document.pdf --verbose
+
+# 4. Backend API (http://127.0.0.1:8000/docs)
+uvicorn app:app --reload
+
+# 5. Frontend UI in a second PowerShell terminal (http://localhost:5173)
+cd frontend
+npm install
+npm run dev
+```
+
+*Tip:* Add `EMBEDDING_BACKEND=onnx` to `.env` if you want the low-memory ONNX backend locally (rebuild `chroma_db/` when switching backends).
+
+---
+
+## Run with Docker
+
+The [Dockerfile](Dockerfile) builds a read-only demo image with `EMBEDDING_BACKEND=onnx` (zero `torch`), baked offline ONNX weights, and `demo_docs/RAG_Test_Document.pdf` pre-ingested:
+
+```powershell
+docker build -t rag-doc-qa .
+docker run --rm -p 8000:8000 --memory=512m -e GROQ_API_KEY="YOUR_KEY" rag-doc-qa
+```
+
+Check `http://127.0.0.1:8000/status` (`{"uploads_enabled":false,"daily_remaining":30,"demo_mode":true}`). Deployment blueprint and checklist: [render.yaml](render.yaml), [docs/DEPLOY_WALKTHROUGH.md](docs/DEPLOY_WALKTHROUGH.md).
+
+---
+
+## Tests & CI
+
+```powershell
+# Backend unit, security, decomposition, backend-guard, warm-up, and URL-sync tests (0 Groq calls)
+.\venv\Scripts\python.exe -m pytest tests/ -v
+
+# Frontend layout, demo-mode, axe-core accessibility, and CSP tests
+cd frontend
+npm run test:e2e
+```
+
+Latest GitHub Actions run ([run 51974230986](https://github.com/Sammy-20-main/rag-doc-qa/actions/runs/51974230986)) — **all 3 jobs passed**:
+
+- **`gitleaks`:** PASS (`15s`, full `main` history)
+- **`pytest`:** PASS (`46/46` in `5.84s`, Ubuntu Python `3.13`, zero `torch`)
+- **`docker-512m`:** PASS (`1m46s`, `--memory=512m --memory-swap=512m --network=none`)
+  - Image size: `261,506,907` bytes (`249.4 MiB`), offline non-root load verified (`8` chunks, `384`-dim)
+  - Real `CMD` (`PORT=10000`, single uvicorn worker on `0.0.0.0:10000`): `196.2 MiB / 512 MiB`, `OOMKilled=false`
+  - Warm-up & burst test (`5` concurrent mocked `/chat`): cold start `2,172 ms`, warm-up `239.9 ms`, warmed idle `190.4 MiB`, first `/chat` `157.9 ms`, post-load `245.7 MiB`, kernel cgroup `memory.peak` **`263,516,160` bytes (`251.3 MiB`)**, `OOMKilled=false`
+
+---
+
+## Repo Layout
+
+```text
+app.py, schemas.py, security.py   FastAPI server, Pydantic models, auth/rate limits
+config.py                         Central env-driven configuration
+ingest.py, retrieve.py            PDF parsing, chunking, dual torch/onnx embeddings, retrieval
+generate.py, cli.py               Grounded Groq prompt + ordering + citations, CLI wrapper
+eval.py, eval/                    Evaluation harness + frozen benchmark & result JSONs
+experiments/                      Reproducible sweep & diagnosis scripts
+demo_docs/                        Redistributable synthetic PDF baked into Docker demo
+frontend/                         React + Vite UI, plain CSS tokens, CSP _headers, Playwright E2E
+scripts/                          build_demo_index.py, set_urls.py, smoke_live.py
+tests/                            46 mocked pytest checks (security, warm-up, backend, decompose, URLs)
+docs/                             DEPLOYMENT.md, DEPLOY_WALKTHROUGH.md, NUMBERS.md, screenshots/, dev-notes/
+Dockerfile, render.yaml           Production ONNX Docker image & Render Blueprint
+requirements-*.txt                Split torch, onnx, dev, and hashed Linux ONNX lockfile
+.github/workflows/ci.yml          gitleaks + pytest + 512 MiB offline Docker CI
+```
+
+## License
+
+[MIT](LICENSE) — © 2026 Sammy-20-main
