@@ -29,6 +29,7 @@ test("demo mode hides upload & delete, shows read-only demo note and remaining q
   await expect(page.locator('section[aria-label="Upload PDF"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Delete /i })).toHaveCount(0);
   await expect(page.locator("#admin-key-input")).toHaveCount(0);
+  await page.screenshot({ path: "e2e/screenshots/07-demo-mode-desktop.png" });
 });
 
 test("429 chat error shows friendly message with Retry-After seconds", async ({ page }) => {
