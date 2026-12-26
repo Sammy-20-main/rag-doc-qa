@@ -8,12 +8,15 @@ services:
     branch: main
     dockerfilePath: ./Dockerfile
     healthCheckPath: /status
-    autoDeployTrigger: commit
+    # Waits for GitHub Actions CI checks to pass before deploying (https://render.com/docs/blueprint-spec).
+    autoDeployTrigger: checksPass
     envVars:
       - key: DEMO_MODE
         value: "true"
       - key: EMBEDDING_BACKEND
         value: "onnx"
+      - key: DECOMPOSE_COMPARISONS
+        value: "false"
       - key: GLOBAL_DAILY_CHAT_LIMIT
         value: "30"
       - key: CHAT_RATE_LIMIT_PER_DAY

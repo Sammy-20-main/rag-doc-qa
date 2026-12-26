@@ -73,16 +73,17 @@ jobs:
           assert 'torch' not in sys.modules
           print('OFFLINE_OK docs=', docs, 'dim=', v.shape)
           "
-      - name: Test exact production CMD entrypoint under 512m RAM cap (single worker)
+      - name: Test exact production CMD entrypoint under 512m RAM cap (non-default PORT=10000, single worker)
         run: |
           docker run -d --name rag-cmd \
             --memory=512m --memory-swap=512m \
             --network=none \
             -e GROQ_API_KEY=mock \
+            -e PORT=10000 \
             rag-demo:ci
           READY=0
           for i in $(seq 1 90); do
-            if docker exec rag-cmd python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/status', timeout=2).read()" 2>/dev/null; then
+            if docker exec rag-cmd python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10000/status', timeout=2).read()" 2>/dev/null; then
               READY=1
               echo "CMD_READY_ITER=${i}"
               break
@@ -90,15 +91,15 @@ jobs:
             sleep 0.5
           done
           if [ "$READY" != "1" ]; then
-            echo "FAIL: Production CMD did not become ready within 45s"
+            echo "FAIL: Production CMD did not become ready on PORT=10000 within 45s"
             docker logs rag-cmd
             docker rm -f rag-cmd
             exit 1
           fi
           docker exec rag-cmd python -c "
           import json, os, urllib.request
-          st = json.loads(urllib.request.urlopen('http://127.0.0.1:8000/status', timeout=5).read())
-          docs = json.loads(urllib.request.urlopen('http://127.0.0.1:8000/documents', timeout=5).read())
+          st = json.loads(urllib.request.urlopen('http://127.0.0.1:10000/status', timeout=5).read())
+          docs = json.loads(urllib.request.urlopen('http://127.0.0.1:10000/documents', timeout=5).read())
           print('CMD_STATUS=', st)
           print('CMD_DOCUMENTS=', docs)
           assert st['demo_mode'] is True and st['uploads_enabled'] is False
@@ -115,6 +116,7 @@ jobs:
                       pass
           print('UVICORN_PROCS=', uv_pids)
           assert len(uv_pids) == 1, f'Expected 1 uvicorn worker, found {len(uv_pids)}: {uv_pids}'
+          assert '--port 10000' in uv_pids[0][1] and '0.0.0.0' in uv_pids[0][1]
           "
           docker stats --no-stream --format 'CMD mem={{.MemUsage}} pct={{.MemPerc}}' rag-cmd
           OOM=$(docker inspect rag-cmd --format='{{.State.OOMKilled}}')
@@ -154,11 +156,27 @@ jobs:
             docker rm -f rag-ci
             exit 1
           fi
-          echo "--- IDLE STATS ---"
+          # Wait for background ONNX warm-up thread to finish so first /chat is warm.
+          WARMED=0
+          for w in $(seq 1 60); do
+            if docker logs rag-ci 2>&1 | grep -q "Embedder warm-up completed"; then
+              echo "WARMUP_READY_ITER=${w}"
+              WARMED=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$WARMED" != "1" ]; then
+            echo "FAIL: Background embedder warm-up did not complete within 30s"
+            docker logs rag-ci
+            docker rm -f rag-ci
+            exit 1
+          fi
+          echo "--- WARMED IDLE STATS ---"
           docker stats --no-stream --format 'IDLE mem={{.MemUsage}} pct={{.MemPerc}} cpu={{.CPUPerc}}' rag-ci
-          echo "--- /status + 1 mocked /chat + 5 concurrent mocked /chat ---"
+          echo "--- /status + 1 mocked /chat (timed) + 5 concurrent mocked /chat ---"
           docker exec rag-ci python -c "
-          import concurrent.futures, json, urllib.request
+          import concurrent.futures, json, time, urllib.request
           def get_status():
               with urllib.request.urlopen('http://127.0.0.1:8000/status', timeout=5) as r:
                   assert r.status == 200
@@ -170,7 +188,11 @@ jobs:
                   assert r.status == 200
                   return json.loads(r.read())
           print('STATUS_BEFORE=', get_status())
-          print('CHAT_SINGLE_SOURCES=', len(post_chat(0)['sources']))
+          t0 = time.perf_counter()
+          c0 = post_chat(0)
+          dt = (time.perf_counter() - t0) * 1000
+          n_src = len(c0['sources'])
+          print(f'FIRST_CHAT_MS={dt:.1f} sources={n_src}')
           with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
               results = list(ex.map(post_chat, range(1, 6)))
           print('CONCURRENT_OK=', len(results))
