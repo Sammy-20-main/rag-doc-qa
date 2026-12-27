@@ -133,8 +133,13 @@
   - **Frontend polish (`5e6f825`):** Added `>3 s` `"Waking up the free server…"` banner with network-error auto-retry, plus 4 clickable synthetic-handbook prompts (`VITE_DEMO_QUESTIONS` env-overridable). Playwright **`12/12` PASS** (`0` axe-core & `0` CSP violations).
   - **Live screenshots:** Saved and inspected `docs/screenshots/06-live-first-load.png` and `docs/screenshots/07-live-answer.png` (`0` personal info/secrets, `0` console errors).
 
+- [2026-12-27] **Narrative-fix complete (`80` total Groq calls: `1` ping + `11` Step 4 + `68` Step 5, `20/100` RPD remaining):**
+  - **Step 4 (`Q3`, 5 runs/mode, no judge, `1` cached splitter call returning `3` sub-queries):** Exp 1 `2/5, 1/5, 2/5, 2/5, 1/5` (`8/25`, `mean=0.32`, `0` fa, pages `[16, 10, 6, 13, 5, 14]`) vs Exp 1 + decomp `4/5, 4/5, 3/5, 4/5, 3/5` (`18/25`, `mean=0.72`, `0` fa, pages `[16, 13, 10, 6, 12, 5, 7, 15]`). Pre-registered rule satisfied → enabled `DECOMPOSE_COMPARISONS=true` default in `config.py` (`render.yaml` stays `"false"`).
+  - **Step 5 (held-out `n=11` × 3 runs, `--judge`, `2` cached splitter calls):** Triggered `[6, 7]`. Answerable (`n=8`): `chunk_hit` `6/8 → 6/8`, `page_hit` `6/8 → 6/8`, judge `18/24 → 19/24` (`Q7: 0/3 → 1/3`, `0` regressions). Unanswerable (`n=3`): `9/9 → 9/9`.
+  - **Step 6:** Wrote `docs/FINDINGS.md` (zero booklet quotes), updated `README.md` and `docs/NUMBERS.md` (zero `[TODO]`s left in README).
+
 ## In Progress
-- [2026-12-26] Narrative-fix Steps 4–6 paused at `remaining_rpd=13` (`3` usable above 10-call buffer): Q3 decomposition test (`11` calls), held-out story run (`~66–69` calls -> `eval/results_story_after.json`), and `docs/FINDINGS.md`.
+- None (narrative evaluation closed).
 
 ## Next
 - Populate `eval/questions_unseen.json` with new PDFs in `data/` and run one blind eval without changing settings.

@@ -77,14 +77,14 @@ Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/quest
 
 *Combined (`n=20`):* `answer_pass` improved **`9/13 -> 12/13`** (+3 flips, 0 regressions), `unanswerable_pass` stayed `6/7`, `chunk_hit@6` rose **`0.692 -> 1.000`**, `avg_retrieval_ms` = `24.9 ms`, `avg_total_ms` = `6,664.1 ms` ([results_final.json](eval/results_final.json)). Per-document breakdown: technical paper (`n=10`) `chunk@6=7/7`, `answer_pass=7/7`, `unanswerable_pass=2/3`; synthetic handbook (`n=10`) `chunk@6=6/6`, `answer_pass=5/6`, `unanswerable_pass=4/4`.
 
-- **Held-out narrative story evaluation (`after` config):** `[TODO]`
+- **Held-out narrative story evaluation (`after` config, `n=11` × 3 runs, `DECOMPOSE_COMPARISONS=true`, cached splitter):** Answerable (`n=8`) `chunk_hit` `6/8 → 6/8`, `page_hit` `6/8 → 6/8`, judge runs **`18/24 → 19/24`** (`Q7: 0/3 → 1/3`, `0` regressions); unanswerable (`n=3`) **`9/9 → 9/9`**. Triggered only on `Q6, Q7` (`2` splitter calls). Full write-up: [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ---
 
 ## What Did Not Work
 
 - **`CHUNK_SIZE=1200, OVERLAP=240`:** Dropped `chunk_hit@6` to `0.923` (vs `1.000` at `800/160`, `22.0 ms`, [results_step3_c1200.json](eval/results_step3_c1200.json)) and risks exceeding `all-MiniLM-L6-v2`'s 256-token window.
-- **Factual query decomposition (Step 4):** Produced **`0` flips across all `k`** while adding **`+283.1 ms/query`** (`22.6 -> 305.7 ms`, [results_step4_decompose.json](eval/results_step4_decompose.json)) plus an extra Groq call. Comparison-only decomposition remains behind `DECOMPOSE_COMPARISONS=false` until validated on Q3: `[TODO]`.
+- **Factual query decomposition (Step 4):** Produced **`0` flips across all `k`** while adding **`+283.1 ms/query`** (`22.6 -> 305.7 ms`, [results_step4_decompose.json](eval/results_step4_decompose.json)) plus an extra Groq call. Comparison-only decomposition (`DECOMPOSE_COMPARISONS`, turned **on** by default in [config.py](config.py), kept **`false`** in [render.yaml](render.yaml)) raised Q3 dev key-fact coverage **`8/25 → 18/25` (`mean 0.32 → 0.72`, `0` false abstentions, 5 runs/mode — cannot prove a small effect)** and held-out runs **`18/24 → 19/24`** with `0` regressions ([docs/FINDINGS.md](docs/FINDINGS.md)).
 - **Cross-encoder reranker (`ms-marco-MiniLM-L-6-v2`, pool=30):** Helped `chunk@1` (`0.385 -> 0.538`) and `chunk@5` (`0.769 -> 0.846`), **but regressed `chunk@6` (`1.000 -> 0.846`) and `chunk@8` (`1.000 -> 0.923`)**, added **`+922.3 ms/query`** (`954.7 ms` total, [results_step6_rerank.json](eval/results_step6_rerank.json)), and pushed RSS up `+109.6 MB` (`387.1 -> 496.7 MB` printed in stdout; JSON recorded `0.0`, [docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
 - **Cosine similarity threshold (Step 7):** On `tune`, answerable scores (`[0.4327, 0.7702]`) overlapped unanswerable scores (`[0.5476, 0.7075]`). At `thr=0.55`, only `1/5` unanswerables were blocked while dropping `6/11` answerables ([results_step3_c800.json](eval/results_step3_c800.json), [experiments/analyze_threshold.py](experiments/analyze_threshold.py)).
 - **`MIN_CHUNK_LEN >= 100`:** Dropped short tail chunks (`40` and `32` chars) containing factual values ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
@@ -97,7 +97,7 @@ Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/quest
 - **Holdout leakage on the 20-Q benchmark:** The 4-question `holdout` split was visible when selecting `CHUNK_SIZE=800` and `TOP_K=6`. [eval/questions_unseen.json](eval/questions_unseen.json) is a blank 10-question template for a true blind test.
 - **Saturated factual eval for decomposition:** Step 4 ran after `800/160` already hit `chunk@6=1.000`.
 - **Two strict-judge misses in `results_final.json`:** One unanswerable wrong-entity query still leads with the other entity's metric before stating the requested entity is absent; one 3-part query answered all three values but omitted a scope caveat ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
-- **Narrative PDFs & illustrations:** Text extraction ignores embedded illustrations, untagged dialogue complicates speaker attribution, and held-out story results after fixes are `[TODO]`.
+- **Narrative PDFs & illustrations:** Text extraction ignores embedded illustrations, untagged dialogue complicates speaker attribution, and two held-out narrative queries still missed target chunks ([docs/FINDINGS.md](docs/FINDINGS.md)).
 - **Single shared document library:** No per-user accounts or isolated collections.
 - **Free-tier hosting tradeoffs:** Render Free sleeps after 15 min idle (30–60 s wake) and uses ephemeral disk (`/tmp/rate_limit.db` resets on container replacement).
 - **Transitive `pip-audit` advisories:** `chromadb 1.5.9` and `orjson 3.13.0` currently have upstream advisories with no published fix versions (server/RBAC/multi-tenant flaws are not applicable to embedded `PersistentClient`; `pip` itself was upgraded to `26.3.1`).
