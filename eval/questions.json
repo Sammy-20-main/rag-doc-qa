@@ -1,0 +1,167 @@
+[
+  {
+    "question": "What is the overdue fine per book per day?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "INR 5",
+    "expected_page": 2,
+    "must_contain": "INR 5 per"
+  },
+  {
+    "question": "Who is the campus director of Northstar University?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "Dr. Mira Sen",
+    "expected_page": 1,
+    "must_contain": "Mira Sen"
+  },
+  {
+    "question": "What is the semester fee for a premium hostel room?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "INR 48,000",
+    "expected_page": 3,
+    "must_contain": "48,000"
+  },
+  {
+    "question": "For how many days are student project backups retained?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "30 days",
+    "expected_page": 5,
+    "split": "holdout",
+    "must_contain": "30 days"
+  },
+  {
+    "question": "A team receives the maximum Aurora Innovation Grant, spends 60% on prototype materials, and has four library books overdue by seven days. What is the library fine, how much would remain if the fine were hypothetically deducted from the unspent grant, and how many GPU hours can the team reserve over four weeks?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "INR 140 fine; INR 9,860 remaining if the fine is hypothetically deducted; 48 GPU hours. The handbook does not authorize paying library fines with grant funds.",
+    "expected_page": [
+      2,
+      4
+    ],
+    "must_contain": [
+      "INR 5 per",
+      "25,000",
+      "up to 12",
+      "GPU hours per week"
+    ]
+  },
+  {
+    "question": "What is the deadline to apply for the Aurora Innovation Grant, and when and where must recipients demonstrate their prototypes?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "Applications close February 12, 2027; the spring project exhibition is on April 23, 2027, in Orion Hall.",
+    "expected_page": [
+      1,
+      4
+    ],
+    "must_contain": [
+      "February 12, 2027",
+      "April 23",
+      "in Orion Hall"
+    ]
+  },
+  {
+    "question": "What is the password for the Northstar-Student Wi-Fi network?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "Not specified in the document.",
+    "expected_page": null
+  },
+  {
+    "question": "What is the annual salary of the campus director?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "Not specified in the document.",
+    "expected_page": null,
+    "split": "holdout"
+  },
+  {
+    "question": "Why cannot a tenant's predicate using lower(email) serve as an index condition in the motivating RLS example?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "lower() is not leakproof, so the security barrier prevents it from being evaluated as an index condition for the RLS-subject tenant; it is evaluated as a filter instead.",
+    "expected_page": 2,
+    "must_contain": "plain filter"
+  },
+  {
+    "question": "Which PostgreSQL command does the what-if engine use to assume a statement's database role before requesting its plan?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "SET ROLE",
+    "expected_page": 3,
+    "must_contain": "after SET ROLE"
+  },
+  {
+    "question": "What are the two scoring rules used by RA's greedy index selection algorithm?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "Marginal benefit per byte and absolute marginal benefit; RA keeps the resulting configuration with lower estimated workload cost.",
+    "expected_page": 4,
+    "must_contain": [
+      "per byte",
+      "absolute benefit"
+    ]
+  },
+  {
+    "question": "Why does role-aware tuning provide little improvement under the P3 membership sub-query policy?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "Because PostgreSQL executes that policy via a hashed sub-plan filter, indexes cannot accelerate the policy check itself; only leakproof user predicates remain indexable.",
+    "expected_page": 5,
+    "split": "holdout",
+    "must_contain": "hashed sub-plan"
+  },
+  {
+    "question": "What geometric-mean speedup did RA achieve over POLICY+PRIV for the P2 tenant-and-region policy in the pooled paired comparison, as reported in Table V?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "3.45x",
+    "expected_page": 8,
+    "must_contain": [
+      "3.45"
+    ]
+  },
+  {
+    "question": "What sample fraction is used by the paper's alternative index-size estimation model?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "A 5% Bernoulli sample.",
+    "expected_page": 7,
+    "must_contain": "5% Bernoulli"
+  },
+  {
+    "question": "Under P1, how much of PRIV's built-index storage was unused by tenant test queries, out of its total storage, and at a budget of 0.25 times the heap size what was RA's geometric-mean latency using HypoPG estimates versus sample-based estimates?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "24.4 MiB unused out of 43.4 MiB; RA latency was 8.55 ms with HypoPG size estimates and 0.68 ms with sample-based estimates.",
+    "expected_page": [
+      6,
+      7
+    ],
+    "must_contain": [
+      "24.4 MiB",
+      "43.4 MiB",
+      "8.55 ms",
+      "0.68 ms"
+    ]
+  },
+  {
+    "question": "What geometric-mean speedup did RA achieve over PRIV on PostgreSQL 17 under P1?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "Not reported; the experiments were conducted on PostgreSQL 16 only.",
+    "expected_page": null,
+    "split": "holdout"
+  },
+  {
+    "question": "What is the fine for losing a library card at the Atlas Library?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "Not specified in the document; it describes penalties for overdue or lost books, not lost library cards.",
+    "expected_page": null
+  },
+  {
+    "question": "Who heads the School of Computing at Northstar University?",
+    "file": "RAG_Test_Document.pdf",
+    "expected_answer": "Not specified in the document; it names the School of Computing but does not identify its head.",
+    "expected_page": null
+  },
+  {
+    "question": "What geometric-mean speedup did RA achieve over PRIV on MySQL under P1?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "Not reported; the experiments used PostgreSQL 16, not MySQL.",
+    "expected_page": null
+  },
+  {
+    "question": "What was RA's measured insert throughput in rows per second under P1?",
+    "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+    "expected_answer": "Not reported; the experiments were read-only and did not measure insert or update performance.",
+    "expected_page": null
+  }
+]

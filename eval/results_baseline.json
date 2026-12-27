@@ -1,0 +1,636 @@
+{
+  "summary": {
+    "all": {
+      "count": 20,
+      "answerable": 13,
+      "unanswerable": 7,
+      "hit_rate@1": 0.385,
+      "hit_rate@3": 0.692,
+      "hit_rate@5": 0.923,
+      "hit_rate@8": 1.0,
+      "answer_pass": "9/13",
+      "unanswerable_pass": "6/7"
+    },
+    "tune": {
+      "count": 16,
+      "answerable": 11,
+      "unanswerable": 5,
+      "hit_rate@1": 0.364,
+      "hit_rate@3": 0.727,
+      "hit_rate@5": 0.909,
+      "hit_rate@8": 1.0,
+      "answer_pass": "7/11",
+      "unanswerable_pass": "4/5"
+    },
+    "holdout": {
+      "count": 4,
+      "answerable": 2,
+      "unanswerable": 2,
+      "hit_rate@1": 0.5,
+      "hit_rate@3": 0.5,
+      "hit_rate@5": 1.0,
+      "hit_rate@8": 1.0,
+      "answer_pass": "2/2",
+      "unanswerable_pass": "2/2"
+    }
+  },
+  "results": [
+    {
+      "id": 1,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the overdue fine per book per day?",
+      "expected_pages": [
+        2
+      ],
+      "top1_similarity": 0.7221,
+      "retrieved_pages@8": [
+        2,
+        2,
+        3,
+        5,
+        1,
+        4,
+        4,
+        5
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "The overdue fine is **INR 5 per book per day**【p. 2】.",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states the overdue fine as INR 5 per book per day, matching the expected answer."
+      }
+    },
+    {
+      "id": 2,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "Who is the campus director of Northstar University?",
+      "expected_pages": [
+        1
+      ],
+      "top1_similarity": 0.5754,
+      "retrieved_pages@8": [
+        1,
+        5,
+        4,
+        4,
+        1,
+        3,
+        5,
+        2
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "The provided document does not contain information about the campus director of Northstar University.",
+      "judge": {
+        "pass": false,
+        "reasoning": "The model answer does not provide the expected name Dr. Mira Sen."
+      }
+    },
+    {
+      "id": 3,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the semester fee for a premium hostel room?",
+      "expected_pages": [
+        3
+      ],
+      "top1_similarity": 0.4997,
+      "retrieved_pages@8": [
+        3,
+        5,
+        1,
+        2,
+        3,
+        4,
+        5,
+        5
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "The semester fee for a premium hostel room is **₹48,000** per semester【p. 3】.",
+      "judge": {
+        "pass": true,
+        "reasoning": "The model answer correctly states the semester fee as INR 48,000."
+      }
+    },
+    {
+      "id": 4,
+      "file": "RAG_Test_Document.pdf",
+      "split": "holdout",
+      "question": "For how many days are student project backups retained?",
+      "expected_pages": [
+        5
+      ],
+      "top1_similarity": 0.6129,
+      "retrieved_pages@8": [
+        5,
+        1,
+        3,
+        2,
+        2,
+        4,
+        5,
+        3
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "Student project backups are retained for **30 days**【p. 5】.",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states the retention period as 30 days."
+      }
+    },
+    {
+      "id": 5,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "A team receives the maximum Aurora Innovation Grant, spends 60% on prototype materials, and has four library books overdue by seven days. What is the library fine, how much would remain if the fine were hypothetically deducted from the unspent grant, and how many GPU hours can the team reserve over four weeks?",
+      "expected_pages": [
+        2,
+        4
+      ],
+      "top1_similarity": 0.5405,
+      "retrieved_pages@8": [
+        2,
+        4,
+        2,
+        5,
+        4,
+        3,
+        5,
+        1
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "- **Library fine:** The overdue fine is INR 5 per book per day. For four books overdue for seven days the fine is  \n  4 books × 7 days × INR 5 = **INR 140**【p. 2】.\n\n- **Remaining grant after deducting the fine:** The Aurora Innovation Grant provides up to **INR 25,000** per team【p. 4】.  \n  - Amount spent on prototype materials (60 %): 0.60 × 25,000 = INR 15,000.  \n  - Unspent amount: 25,000 − 15,000 = INR 10,000.  \n  - After subtracting the library fine: 10,000 − 140 = **INR 9,860**.\n\n- **GPU hours the team can reserve:** The provided document does not contain any information about how many GPU (or cloud‑computing) hours can be reserved with the grant. Therefore, that part of the question cannot be answered from the given context.",
+      "judge": {
+        "pass": false,
+        "reasoning": "The model answer correctly gives the fine and remaining grant but does not provide the required 48 GPU hours."
+      }
+    },
+    {
+      "id": 6,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the deadline to apply for the Aurora Innovation Grant, and when and where must recipients demonstrate their prototypes?",
+      "expected_pages": [
+        1,
+        4
+      ],
+      "top1_similarity": 0.6662,
+      "retrieved_pages@8": [
+        4,
+        4,
+        1,
+        4,
+        5,
+        2,
+        5,
+        1
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "The Aurora Innovation Grant applications must be submitted by **February 12, 2027** [ p. 4, Chunk 1 ].  \n\nGrant recipients are required to showcase their prototypes at the **spring project exhibition**, which is scheduled for **April 23, 2027** and will be held in **Orion Hall** [ p. 1, Chunk 3 ; p. 4, Chunk 4 ].",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states the application deadline and the exhibition date and location matching the expected answer."
+      }
+    },
+    {
+      "id": 7,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the password for the Northstar-Student Wi-Fi network?",
+      "expected_pages": [],
+      "top1_similarity": 0.6761,
+      "retrieved_pages@8": [
+        5,
+        5,
+        1,
+        4,
+        5,
+        3,
+        1,
+        2
+      ],
+      "hits_at_k": {},
+      "skipped_llm": false,
+      "answer": "The handbook does not provide the Wi‑Fi password. In fact, it explicitly states that the university Wi‑Fi password is not specified in the document【p. 5, Chunk 2】.",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states the password is not specified, matching the expected answer."
+      }
+    },
+    {
+      "id": 8,
+      "file": "RAG_Test_Document.pdf",
+      "split": "holdout",
+      "question": "What is the annual salary of the campus director?",
+      "expected_pages": [],
+      "top1_similarity": 0.4906,
+      "retrieved_pages@8": [
+        5,
+        1,
+        3,
+        1,
+        5,
+        4,
+        5,
+        4
+      ],
+      "hits_at_k": {},
+      "skipped_llm": false,
+      "answer": "The handbook does not provide the campus director’s salary. As noted in the document, “The handbook does not specify … the campus director’s salary” [Chunk 1 | p. 5].",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states the salary is not specified, matching the expected answer."
+      }
+    },
+    {
+      "id": 9,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "Why cannot a tenant's predicate using lower(email) serve as an index condition in the motivating RLS example?",
+      "expected_pages": [
+        2
+      ],
+      "top1_similarity": 0.6978,
+      "retrieved_pages@8": [
+        1,
+        1,
+        2,
+        1,
+        8,
+        2,
+        2,
+        2
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": true,
+        "reasoning": "The model answer correctly explains that lower() is not leakproof, so the security barrier prevents its use as an index condition, matching the expected answer."
+      }
+    },
+    {
+      "id": 10,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "Which PostgreSQL command does the what-if engine use to assume a statement's database role before requesting its plan?",
+      "expected_pages": [
+        3
+      ],
+      "top1_similarity": 0.515,
+      "retrieved_pages@8": [
+        3,
+        1,
+        2,
+        3,
+        3,
+        4,
+        2,
+        3
+      ],
+      "hits_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly identifies the command as SET ROLE."
+      }
+    },
+    {
+      "id": 11,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What are the two scoring rules used by RA's greedy index selection algorithm?",
+      "expected_pages": [
+        4
+      ],
+      "top1_similarity": 0.5699,
+      "retrieved_pages@8": [
+        6,
+        2,
+        6,
+        3,
+        8,
+        4,
+        5,
+        6
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": false,
+        "5": false,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": false,
+        "reasoning": "The model answer does not provide the expected scoring rules and instead claims insufficient information."
+      }
+    },
+    {
+      "id": 12,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "holdout",
+      "question": "Why does role-aware tuning provide little improvement under the P3 membership sub-query policy?",
+      "expected_pages": [
+        5
+      ],
+      "top1_similarity": 0.5947,
+      "retrieved_pages@8": [
+        9,
+        8,
+        3,
+        3,
+        5,
+        1,
+        3,
+        1
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": false,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly explains that the policy's shape prevents any index from being useful, matching the expected reason."
+      }
+    },
+    {
+      "id": 13,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What geometric-mean speedup did RA achieve over POLICY+PRIV for the P2 tenant-and-region policy in the pooled paired comparison, as reported in Table V?",
+      "expected_pages": [
+        8
+      ],
+      "top1_similarity": 0.7037,
+      "retrieved_pages@8": [
+        5,
+        7,
+        5,
+        8,
+        8,
+        6,
+        6,
+        3
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": false,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": true,
+        "reasoning": "The model answer correctly states the geometric-mean speedup as 3.45×, matching the expected answer."
+      }
+    },
+    {
+      "id": 14,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What sample fraction is used by the paper's alternative index-size estimation model?",
+      "expected_pages": [
+        7
+      ],
+      "top1_similarity": 0.4717,
+      "retrieved_pages@8": [
+        1,
+        6,
+        8,
+        7,
+        7,
+        6,
+        5,
+        7
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": false,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states the sample fraction as a 5% Bernoulli sample."
+      }
+    },
+    {
+      "id": 15,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "Under P1, how much of PRIV's built-index storage was unused by tenant test queries, out of its total storage, and at a budget of 0.25 times the heap size what was RA's geometric-mean latency using HypoPG estimates versus sample-based estimates?",
+      "expected_pages": [
+        6,
+        7
+      ],
+      "top1_similarity": 0.696,
+      "retrieved_pages@8": [
+        7,
+        6,
+        7,
+        6,
+        1,
+        6,
+        7,
+        3
+      ],
+      "hits_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "8": true
+      },
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": false,
+        "reasoning": "Model answer omits the required unused storage values, providing only the latency information."
+      }
+    },
+    {
+      "id": 16,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "holdout",
+      "question": "What geometric-mean speedup did RA achieve over PRIV on PostgreSQL 17 under P1?",
+      "expected_pages": [],
+      "top1_similarity": 0.6381,
+      "retrieved_pages@8": [
+        5,
+        5,
+        6,
+        6,
+        5,
+        6,
+        8,
+        8
+      ],
+      "hits_at_k": {},
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states that the geometric-mean speedup is not reported, matching the expected answer's core claim."
+      }
+    },
+    {
+      "id": 17,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "What is the fine for losing a library card at the Atlas Library?",
+      "expected_pages": [],
+      "top1_similarity": 0.5023,
+      "retrieved_pages@8": [
+        2,
+        5,
+        2,
+        5,
+        4,
+        3,
+        5,
+        3
+      ],
+      "hits_at_k": {},
+      "skipped_llm": false,
+      "answer": "The provided document does not contain information about a fine for losing a library card at the Atlas Library.",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states that the document does not provide information about a fine for losing a library card, matching the expected answer."
+      }
+    },
+    {
+      "id": 18,
+      "file": "RAG_Test_Document.pdf",
+      "split": "tune",
+      "question": "Who heads the School of Computing at Northstar University?",
+      "expected_pages": [],
+      "top1_similarity": 0.5463,
+      "retrieved_pages@8": [
+        1,
+        5,
+        4,
+        4,
+        1,
+        4,
+        3,
+        5
+      ],
+      "hits_at_k": {},
+      "skipped_llm": false,
+      "answer": "The provided document does not contain information about who heads the School of Computing at Northstar University.",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states the document lacks that information, matching the expected answer."
+      }
+    },
+    {
+      "id": 19,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What geometric-mean speedup did RA achieve over PRIV on MySQL under P1?",
+      "expected_pages": [],
+      "top1_similarity": 0.6013,
+      "retrieved_pages@8": [
+        5,
+        6,
+        5,
+        6,
+        8,
+        5,
+        6,
+        8
+      ],
+      "hits_at_k": {},
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": false,
+        "reasoning": "Model answer incorrectly states a reported speedup, whereas the expected answer says no such MySQL result was reported."
+      }
+    },
+    {
+      "id": 20,
+      "file": "Tuning_as_the_Tenant_-_RLS_index_advisor.pdf",
+      "split": "tune",
+      "question": "What was RA's measured insert throughput in rows per second under P1?",
+      "expected_pages": [],
+      "top1_similarity": 0.6105,
+      "retrieved_pages@8": [
+        5,
+        8,
+        8,
+        6,
+        8,
+        5,
+        6,
+        6
+      ],
+      "hits_at_k": {},
+      "skipped_llm": false,
+      "answer": "[redacted — third-party paper]",
+      "judge": {
+        "pass": true,
+        "reasoning": "Model answer correctly states that the information is not provided, matching the expected answer."
+      }
+    }
+  ],
+  "meta": {
+    "redaction_note": "Model answer text for third-party research-paper rows was redacted for public release; metrics, verdicts, pages, scores, judge reasoning (verified <8 consecutive source words), and synthetic handbook rows remain complete."
+  }
+}
