@@ -10,9 +10,11 @@ Please report security issues **privately** using GitHub Security Advisories:
 
 ---
 
-## Known Advisories (Last Triaged: 2026-12-28)
+## Known Advisories
 
-All **20 open Dependabot alerts** correspond to **8 distinct upstream advisories** across two Python packages (`chromadb==1.5.9` and `orjson==3.13.0`), both at their **latest PyPI releases** with **no patched version available** as of 2026-12-28.
+Last reviewed: 2026-12-28; the maintainer rechecks monthly.
+
+All **20 Dependabot alerts** correspond to **8 distinct upstream advisories** across two Python packages (`chromadb==1.5.9` and `orjson==3.13.0`), both at their **latest PyPI releases** with **no patched version available** as of 2026-12-28. The 16 `chromadb` alerts (HTTP server / RBAC / multi-tenant APIs) are dismissed as `not_used` — **they apply if the ChromaDB HTTP server or multi-tenant mode is ever enabled**. The 4 `orjson` alerts remain **open** until an upstream fix `>3.13.0` ships.
 
 - `npm audit` (including dev dependencies in `frontend/`): **0 vulnerabilities**.
 - `pip-audit -r requirements-dev.txt`: **0 vulnerabilities**.
