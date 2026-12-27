@@ -44,7 +44,7 @@ To diagnose failures on narrative/multi-entity prose separately from factual ben
 - **In-sample single-question dev result:** The `Q3` decomposition test is **in-sample, one question, 5 runs each** (at `temperature=0.2`); it **cannot prove a small effect** or generalization to other comparison prompts.
 - **Bundled held-out comparison:** The held-out `"after"` configuration bundles **reading-order/dedupe (Exp 1) and comparison decomposition** together, so the run shows **no regressions, no meaningful gain** (`18/24 → 19/24`, `n=8` ans / `n=3` unans, `33` generations) rather than isolating either change.
 - **Prior visibility:** Aggregate held-out `"before"` scores were viewed earlier, though individual held-out failures were not used to design any fix or choose parameters.
-- **Factual holdout caveat:** On the separate 20-question factual eval, the 4-question `holdout` split was inspected during earlier chunk/top-`k` selection; [eval/questions_unseen.json](../eval/questions_unseen.json) remains reserved as a blank blind-test template.
+- **Factual holdout caveat:** On the separate 20-question factual eval, the 4-question `holdout` split was inspected during earlier chunk/top-`k` selection; there is **no fully blind factual test yet (future work)**.
 - **No retroactive factual judge re-run after Exp 1:** The final `eval/results_final.json` (`12/13` answer pass, `6/7` unanswerable pass) predates Exp 1 chronological ordering; Exp 1 was screened on retrieval (`13/13`, `-192` chars/query) and unit-tested.
 
 ## 6. Known Limitations

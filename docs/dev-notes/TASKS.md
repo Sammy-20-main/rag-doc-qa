@@ -144,11 +144,11 @@
 - None (narrative evaluation closed).
 
 ## Next
-- Populate `eval/questions_unseen.json` with new PDFs in `data/` and run one blind eval without changing settings.
+- Run a fully blind factual eval on new PDFs (future work; no blind factual test yet).
 - Deploy backend (Render Free) and frontend (Cloudflare Pages Free), verify `TRUSTED_PROXY_COUNT`, and run `scripts/smoke_live.py`.
 
 ## Known Issues
-- [2026-12-25] **Holdout leakage:** `holdout` results were visible and referenced alongside `tune` when selecting `CHUNK_SIZE=800` and `TOP_K=6`. Treat `eval/questions_unseen.json` as the true blind evaluation once populated.
+- [2026-12-25] **Holdout leakage:** `holdout` results were visible and referenced alongside `tune` when selecting `CHUNK_SIZE=800` and `TOP_K=6`. No fully blind factual test yet (future work).
 - [2026-12-25] **Decomposition tested on a saturated eval:** Step 4 ran after `800/160` had already achieved `chunk@6=1.000`, so 0 flips does not prove decomposition wouldn't help on harder multi-entity PDFs.
 - [2026-12-25] **Q19 still leads with the wrong-entity number:** On the unanswerable MySQL question, the prompt notes MySQL is absent but still mentions the PostgreSQL `9.38x` figure first, failing the strict judge.
 - [2026-12-25] **Q5 (multi-part):** Answered all 3 numbers correctly, but the strict judge marked FAIL for omitting a scope caveat.
