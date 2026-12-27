@@ -1,8 +1,9 @@
 """Semantic retrieval: embed the user's question and query ChromaDB.
 
 Optionally decomposes comparison/multi-entity questions behind the
-DECOMPOSE_COMPARISONS env flag (default off), with safe fallback to normal
-single-query retrieval on any splitter error or rate limit.
+DECOMPOSE_COMPARISONS env flag (default on locally; render.yaml keeps it false
+for the public demo), with safe fallback to normal single-query retrieval on
+any splitter error or rate limit.
 """
 
 import json

@@ -43,8 +43,10 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "160"))
 # Sweeping 4, 5, 6, 8 showed TOP_K=6 achieves 1.000 chunk_hit at 800/160.
 TOP_K = int(os.getenv("TOP_K", "6"))
 
-# Optional comparison-query decomposition (frozen 2026-12-26; default off until validated).
-DECOMPOSE_COMPARISONS = os.getenv("DECOMPOSE_COMPARISONS", "false").strip().lower() in {"1", "true", "yes"}
+# Comparison-query decomposition (frozen 2026-12-26; turned on by default 2026-12-27
+# after Q3 Step 4: mean key-fact coverage 0.32 -> 0.72, 0 false abstentions).
+# render.yaml keeps DECOMPOSE_COMPARISONS=false for the public demo.
+DECOMPOSE_COMPARISONS = os.getenv("DECOMPOSE_COMPARISONS", "true").strip().lower() in {"1", "true", "yes"}
 DECOMPOSE_MAX_CHUNKS = int(os.getenv("DECOMPOSE_MAX_CHUNKS", "8"))
 
 # Comma-separated frontend origins allowed by CORS (defaults to Vite & CRA ports).
