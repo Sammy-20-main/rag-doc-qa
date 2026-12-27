@@ -117,7 +117,7 @@ Combined (n=20): `answer_pass` improved **9/13 → 12/13 (tuned-on set, n=13 ans
 - **Narrative PDFs & illustrations:** Text extraction ignores embedded illustrations, untagged dialogue complicates speaker attribution, and two held-out narrative queries still missed target chunks ([docs/FINDINGS.md](docs/FINDINGS.md)).
 - **Single shared document library:** No per-user accounts or isolated collections.
 - **Free-tier hosting tradeoffs:** Render Free sleeps after ~15 min idle (measured cold start about 30 s on 2026-12-27, not a guaranteed latency) and uses ephemeral disk (`/tmp/rate_limit.db` resets per-day demo limits when the free host sleeps).
-- **Transitive `pip-audit` advisories:** `chromadb 1.5.9` and `orjson 3.13.0` currently have upstream advisories with no published fix versions (server/RBAC/multi-tenant flaws are not applicable to embedded `PersistentClient`; `pip` itself was upgraded to 26.3.1).
+- **Transitive dependency advisories (no upstream fix yet):** `chromadb 1.5.9` and `orjson 3.13.0` are at their latest PyPI releases with open advisories (20 Dependabot alerts / 8 distinct CVEs; `npm audit` and `requirements-dev.txt` have 0). See [SECURITY.md](SECURITY.md) for reachability evidence, caveats, and private reporting.
 
 ---
 
