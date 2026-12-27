@@ -6,7 +6,7 @@ Upload PDFs, ask questions, and get grounded answers with clickable page citatio
 
 ![Answer with expandable sources tray and clickable citation chips](docs/screenshots/02-answer-sources.png)
 
-> **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) *(Free-tier backend sleeps after 15 min idle — the first request may take about a minute to wake up. Measured `2026-12-27` after ~18.5 min idle: first `GET /status` = `29.7 s`, first `POST /chat` = `6.8 s`, warm `/status` = `0.56 s` — [docs/NUMBERS.md](docs/NUMBERS.md).)*
+> **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) *(Read-only public demo using the **synthetic handbook only** with **comparison decomposition disabled** (`DECOMPOSE_COMPARISONS=false` in [render.yaml](render.yaml)). The free-tier backend sleeps after ~15 min idle — measured cold start on one date (`2026-12-27`, ~18.5 min idle) was about **30 seconds** (`29.661 s` first `GET /status`, `6.792 s` first `POST /chat`, `0.564 s` warm `/status` — [docs/NUMBERS.md](docs/NUMBERS.md)). Per-day demo limits reset when the free host sleeps.)*
 
 More views: [empty state](docs/screenshots/01-empty-state.png) · [mobile chat](docs/screenshots/03-mobile-chat.png) · [mobile drawer](docs/screenshots/04-mobile-drawer.png) · [read-only demo mode](docs/screenshots/05-demo-mode-readonly.png) · [live first load](docs/screenshots/06-live-first-load.png) · [live answer](docs/screenshots/07-live-answer.png)
 
@@ -41,7 +41,7 @@ flowchart LR
 - **Grounded answers with clickable citations:** Enforces exact entity/version matching, chronological `(source, page, chunk_index)` ordering with overlap deduplication, and `[file.pdf, p. X]` citations rendered as clickable chips that open and highlight the matching source card.
 - **Dual embedding backend (`EMBEDDING_BACKEND=torch|onnx`):** Local dev defaults to `torch` (`sentence-transformers`); Docker installs only `onnx` (Chroma's `ONNXMiniLM_L6_V2`, lazy-imported so `torch` is never loaded), cutting idle RSS from `539.8 MB` to `219.0 MB` ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). A metadata guard refuses to mix indexes built with different backends.
 - **Responsive React UI:** Plain CSS with design tokens, viewport-locked chat thread (`100dvh`), independent document list scroll, tolerant citation parsing, inline delete confirm, `prefers-reduced-motion`, and zero axe-core violations ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
-- **Read-only public demo mode:** `DEMO_MODE=true` hides upload/delete controls, surfaces remaining daily quota (`min(per-IP, global)`), shows a `"Waking up the free server…"` banner with auto-retry if `/status` takes `>3 s` or hits a network error, displays 4 clickable synthetic-handbook sample questions (configurable via `VITE_DEMO_QUESTIONS`), and bakes only `demo_docs/RAG_Test_Document.pdf` into the image.
+- **Read-only public demo mode:** `DEMO_MODE=true` hides upload/delete controls, surfaces remaining daily quota (`min(per-IP, global)` — note per-day demo limits reset when the free host sleeps), keeps **comparison decomposition disabled** (`DECOMPOSE_COMPARISONS=false` in [render.yaml](render.yaml)), uses the **synthetic handbook (`demo_docs/RAG_Test_Document.pdf`) only**, shows a `"Waking up the free server…"` banner with auto-retry if `/status` takes `>3 s` or hits a network error, and displays 4 clickable synthetic-handbook sample questions (configurable via `VITE_DEMO_QUESTIONS`).
 
 ---
 
@@ -77,14 +77,15 @@ Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/quest
 
 *Combined (`n=20`):* `answer_pass` improved **`9/13 -> 12/13`** (+3 flips, 0 regressions), `unanswerable_pass` stayed `6/7`, `chunk_hit@6` rose **`0.692 -> 1.000`**, `avg_retrieval_ms` = `24.9 ms`, `avg_total_ms` = `6,664.1 ms` ([results_final.json](eval/results_final.json)). Per-document breakdown: technical paper (`n=10`) `chunk@6=7/7`, `answer_pass=7/7`, `unanswerable_pass=2/3`; synthetic handbook (`n=10`) `chunk@6=6/6`, `answer_pass=5/6`, `unanswerable_pass=4/4`.
 
-- **Held-out narrative story evaluation (`after` config, `n=11` × 3 runs, `DECOMPOSE_COMPARISONS=true`, cached splitter):** Answerable (`n=8`) `chunk_hit` `6/8 → 6/8`, `page_hit` `6/8 → 6/8`, judge runs **`18/24 → 19/24`** (`Q7: 0/3 → 1/3`, `0` regressions); unanswerable (`n=3`) **`9/9 → 9/9`**. Triggered only on `Q6, Q7` (`2` splitter calls). Full write-up: [docs/FINDINGS.md](docs/FINDINGS.md).
+- **Held-out narrative story evaluation (`after` config bundles Exp 1 reading-order/dedupe + comparison decomposition, `n=11` × 3 runs, cached splitter):** **No regressions, no meaningful gain.** Answerable (`n=8`) `chunk_hit` `6/8 → 6/8`, `page_hit` `6/8 → 6/8`, judge runs `18/24 → 19/24` (`Q7: 0/3 → 1/3`); unanswerable (`n=3`) `9/9 → 9/9`. Triggered only on `Q6, Q7` (`2` splitter calls). Full write-up: [docs/FINDINGS.md](docs/FINDINGS.md).
+- *Redaction note:* Third-party research-paper `answer` text was redacted from [results_baseline.json](eval/results_baseline.json) and [results_final.json](eval/results_final.json), and row 12's `expected_answer` in [questions.json](eval/questions.json) was paraphrased; metrics, verdicts, pages, scores, and synthetic-handbook results remain complete.
 
 ---
 
 ## What Did Not Work
 
 - **`CHUNK_SIZE=1200, OVERLAP=240`:** Dropped `chunk_hit@6` to `0.923` (vs `1.000` at `800/160`, `22.0 ms`, [results_step3_c1200.json](eval/results_step3_c1200.json)) and risks exceeding `all-MiniLM-L6-v2`'s 256-token window.
-- **Factual query decomposition (Step 4):** Produced **`0` flips across all `k`** while adding **`+283.1 ms/query`** (`22.6 -> 305.7 ms`, [results_step4_decompose.json](eval/results_step4_decompose.json)) plus an extra Groq call. Comparison-only decomposition (`DECOMPOSE_COMPARISONS`, turned **on** by default in [config.py](config.py), kept **`false`** in [render.yaml](render.yaml)) raised Q3 dev key-fact coverage **`8/25 → 18/25` (`mean 0.32 → 0.72`, `0` false abstentions, 5 runs/mode — cannot prove a small effect)** and held-out runs **`18/24 → 19/24`** with `0` regressions ([docs/FINDINGS.md](docs/FINDINGS.md)).
+- **Factual query decomposition (Step 4):** Produced **`0` flips across all `k`** while adding **`+283.1 ms/query`** (`22.6 -> 305.7 ms`, [results_step4_decompose.json](eval/results_step4_decompose.json)) plus an extra Groq call. Comparison-only decomposition (`DECOMPOSE_COMPARISONS`, default `true` in [config.py](config.py), **disabled** in [render.yaml](render.yaml) on the public demo) gave an **in-sample, single-question (`Q3`), 5-runs-each** gain (`8/25 → 18/25`, mean `0.32 → 0.72`, `0` false abstentions — cannot prove a small effect) and held-out story results showed **no regressions, no meaningful gain** (`18/24 → 19/24`, [docs/FINDINGS.md](docs/FINDINGS.md)).
 - **Cross-encoder reranker (`ms-marco-MiniLM-L-6-v2`, pool=30):** Helped `chunk@1` (`0.385 -> 0.538`) and `chunk@5` (`0.769 -> 0.846`), **but regressed `chunk@6` (`1.000 -> 0.846`) and `chunk@8` (`1.000 -> 0.923`)**, added **`+922.3 ms/query`** (`954.7 ms` total, [results_step6_rerank.json](eval/results_step6_rerank.json)), and pushed RSS up `+109.6 MB` (`387.1 -> 496.7 MB` printed in stdout; JSON recorded `0.0`, [docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
 - **Cosine similarity threshold (Step 7):** On `tune`, answerable scores (`[0.4327, 0.7702]`) overlapped unanswerable scores (`[0.5476, 0.7075]`). At `thr=0.55`, only `1/5` unanswerables were blocked while dropping `6/11` answerables ([results_step3_c800.json](eval/results_step3_c800.json), [experiments/analyze_threshold.py](experiments/analyze_threshold.py)).
 - **`MIN_CHUNK_LEN >= 100`:** Dropped short tail chunks (`40` and `32` chars) containing factual values ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
@@ -99,7 +100,7 @@ Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/quest
 - **Two strict-judge misses in `results_final.json`:** One unanswerable wrong-entity query still leads with the other entity's metric before stating the requested entity is absent; one 3-part query answered all three values but omitted a scope caveat ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
 - **Narrative PDFs & illustrations:** Text extraction ignores embedded illustrations, untagged dialogue complicates speaker attribution, and two held-out narrative queries still missed target chunks ([docs/FINDINGS.md](docs/FINDINGS.md)).
 - **Single shared document library:** No per-user accounts or isolated collections.
-- **Free-tier hosting tradeoffs:** Render Free sleeps after 15 min idle (30–60 s wake) and uses ephemeral disk (`/tmp/rate_limit.db` resets on container replacement).
+- **Free-tier hosting tradeoffs:** Render Free sleeps after ~15 min idle (measured cold start about **30 seconds** on `2026-12-27`, not a guaranteed latency) and uses ephemeral disk (`/tmp/rate_limit.db` **resets per-day demo limits when the free host sleeps**).
 - **Transitive `pip-audit` advisories:** `chromadb 1.5.9` and `orjson 3.13.0` currently have upstream advisories with no published fix versions (server/RBAC/multi-tenant flaws are not applicable to embedded `PersistentClient`; `pip` itself was upgraded to `26.3.1`).
 
 ---
@@ -107,7 +108,7 @@ Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/quest
 ## Security Notes
 
 - **Admin auth (fail-closed):** `POST /upload`, `DELETE /documents/{file}`, and `GET /admin/debug/ip` require an `X-API-Key` header verified with `hmac.compare_digest`. Leaving `ADMIN_API_KEY` unset — or setting `DEMO_MODE=true` — disables upload/delete with `403`. Failed attempts trigger a per-IP lockout (`5` failures → `900s` `429`).
-- **Rate limiting & quota protection:** Sliding-window per-IP limits (`10/min`, `40/day`) plus a SQLite-persisted global daily budget (`30/day` default, `Retry-After` on `429`, in-memory fallback with `WARNING` log if unwritable).
+- **Rate limiting & quota protection:** Sliding-window per-IP limits (`10/min`, `40/day`) plus a SQLite-persisted global daily budget (`30/day` default, `Retry-After` on `429`, in-memory fallback with `WARNING` log if unwritable). On Render Free's ephemeral disk, **per-day demo limits reset when the free host sleeps**.
 - **Proxy-aware IP extraction:** `TRUSTED_PROXY_COUNT` defaults to `0` (ignores `X-Forwarded-For` to prevent spoofing); set to `3` on Render (verified empirically via `/admin/debug/ip`: client → Cloudflare edge → Render LB, [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 - **Upload & PDF hardening:** `%PDF` magic bytes check, `20 MB` cap (`413`), page/text/chunk/document/storage limits, and strict filename sanitization rejecting path traversal.
 - **Safe logging, CORS & CSP:** Never logs `Authorization`, `X-API-Key`, or secrets; wildcard CORS `*` stripped; strict CSP and security headers in [frontend/public/_headers](frontend/public/_headers) verified by `frontend/e2e/csp.spec.js`.
@@ -167,14 +168,7 @@ cd frontend
 npm run test:e2e
 ```
 
-Latest GitHub Actions run ([run 51974230986](https://github.com/Sammy-20-main/rag-doc-qa/actions/runs/51974230986)) — **all 3 jobs passed**:
-
-- **`gitleaks`:** PASS (`15s`, full `main` history)
-- **`pytest`:** PASS (`46/46` in `5.84s`, Ubuntu Python `3.13`, zero `torch`)
-- **`docker-512m`:** PASS (`1m46s`, `--memory=512m --memory-swap=512m --network=none`)
-  - Image size: `261,506,907` bytes (`249.4 MiB`), offline non-root load verified (`8` chunks, `384`-dim)
-  - Real `CMD` (`PORT=10000`, single uvicorn worker on `0.0.0.0:10000`): `196.2 MiB / 512 MiB`, `OOMKilled=false`
-  - Warm-up & burst test (`5` concurrent mocked `/chat`): cold start `2,172 ms`, warm-up `239.9 ms`, warmed idle `190.4 MiB`, first `/chat` `157.9 ms`, post-load `245.7 MiB`, kernel cgroup `memory.peak` **`263,516,160` bytes (`251.3 MiB`)**, `OOMKilled=false`
+Latest GitHub Actions metrics come from the `ci.yml` badge above (verified on `ubuntu-latest` prior to final release rewrite — `gitleaks`, `pytest`, `docker-512m` all green; see [docs/NUMBERS.md](docs/NUMBERS.md) for the exact recorded container numbers: image `249.4 MiB`, `PORT=10000` single worker `196.2 MiB`, warm-up `239.9 ms`, kernel cgroup `memory.peak` **`251.3 MiB / 512 MiB`**, `OOMKilled=false`).
 
 ---
 
@@ -190,7 +184,7 @@ experiments/                      Reproducible sweep & diagnosis scripts
 demo_docs/                        Redistributable synthetic PDF baked into Docker demo
 frontend/                         React + Vite UI, plain CSS tokens, CSP _headers, Playwright E2E
 scripts/                          build_demo_index.py, set_urls.py, smoke_live.py
-tests/                            46 mocked pytest checks (security, warm-up, backend, decompose, URLs)
+tests/                            48 mocked pytest checks (security, warm-up, backend, decompose, URLs)
 docs/                             DEPLOYMENT.md, DEPLOY_WALKTHROUGH.md, NUMBERS.md, screenshots/, dev-notes/
 Dockerfile, render.yaml           Production ONNX Docker image & Render Blueprint
 requirements-*.txt                Split torch, onnx, dev, and hashed Linux ONNX lockfile
