@@ -276,6 +276,34 @@ def test_proxy_two_hops_and_short_header_fallback(client, monkeypatch):
     assert r_short2.status_code == 429
 
 
+def test_proxy_three_hops_live_render_header_shape(client, monkeypatch):
+    """Exact live Render shape: client, Cloudflare edge, Render LB (TRUSTED_PROXY_COUNT=3)."""
+    monkeypatch.setattr(config, "TRUSTED_PROXY_COUNT", 3)
+    monkeypatch.setattr(config, "CHAT_RATE_LIMIT_PER_MIN", 1)
+
+    # Documentation-range IPs (RFC 5737): client=203.0.113.10, CF edge=198.51.100.x, Render LB=192.0.2.x.
+    r1 = client.post(
+        "/chat",
+        headers={"X-Forwarded-For": "203.0.113.10, 198.51.100.20, 192.0.2.30"},
+        json={"question": "q1"},
+    )
+    # Spoofed leading IP + rotated proxy hops must still hit the same client bucket (429).
+    r2 = client.post(
+        "/chat",
+        headers={"X-Forwarded-For": "198.51.100.99, 203.0.113.10, 198.51.100.21, 192.0.2.31"},
+        json={"question": "q2"},
+    )
+    # A different client behind the same CF/Render proxies gets its own bucket (200).
+    r3 = client.post(
+        "/chat",
+        headers={"X-Forwarded-For": "203.0.113.42, 198.51.100.21, 192.0.2.31"},
+        json={"question": "q3"},
+    )
+    assert r1.status_code == 200
+    assert r2.status_code == 429
+    assert r3.status_code == 200
+
+
 def test_global_daily_counter_persists_across_restart(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "GLOBAL_DAILY_CHAT_LIMIT", 3)
     db_file = tmp_path / "persisted.db"
