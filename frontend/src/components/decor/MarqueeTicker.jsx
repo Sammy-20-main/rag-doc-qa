@@ -8,7 +8,7 @@ const ITEMS = [
   "GROUNDED CITATIONS",
   "LOCAL EMBEDDINGS",
   "PDF TICKET STUBS",
-  "NO HALLUCINATIONS",
+  "CITES ITS SOURCES",
 ];
 
 export default function MarqueeTicker() {

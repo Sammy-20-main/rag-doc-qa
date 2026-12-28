@@ -188,7 +188,7 @@ export default function App() {
               Docs ({documents.length})
             </button>
             <h1 className="app-title">RAG Document Q&amp;A</h1>
-            <StickerBadge text="LOCAL" />
+            <StickerBadge text={status.demo_mode ? "DEMO" : "LOCAL"} />
           </div>
           {messages.length > 0 && (
             <button type="button" className="btn-ghost" onClick={() => setMessages([])}>

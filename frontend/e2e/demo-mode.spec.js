@@ -27,6 +27,9 @@ test("demo mode hides upload & delete, shows read-only demo note and remaining q
   await page.waitForSelector(".doc-item");
   await expect(page.getByText("Read-only demo")).toBeVisible();
   await expect(page.getByText("27 questions left today")).toBeVisible();
+  await expect(page.locator(".sticker-badge")).toHaveText("DEMO");
+  await expect(page.locator(".marquee-strip")).toContainText("CITES ITS SOURCES");
+  await expect(page.locator(".marquee-strip")).not.toContainText("NO HALLUCINATIONS");
   await expect(page.locator('section[aria-label="Upload PDF"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Delete /i })).toHaveCount(0);
   await expect(page.locator("#admin-key-input")).toHaveCount(0);
@@ -109,6 +112,7 @@ test("admin key stays in memory only and unlocks upload/delete when enabled", as
 
   await page.goto("/");
   await page.waitForSelector("#admin-key-input");
+  await expect(page.locator(".sticker-badge")).toHaveText("LOCAL");
   await expect(page.locator('section[aria-label="Upload PDF"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Delete /i })).toHaveCount(0);
 
