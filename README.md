@@ -6,17 +6,17 @@ Upload PDFs, ask questions, and get grounded answers with clickable page citatio
 
 > **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) — read-only synthetic handbook demo; free-tier server may take ~30 s to wake after idle (see [Demo Notes](#demo-notes)).
 
-![Live answer on the synthetic handbook with expandable sources tray and clickable citation chip](docs/screenshots/07-live-answer.png)
+![Live answer on the synthetic handbook with clickable citation chip and collapsed sources tray](docs/screenshots/07-live-answer.png)
 
 ## Highlights
 
 - Grounded answers cite exact file names and page numbers as clickable chips that open and highlight the supporting excerpt.
-- Chunk-level recall@6 rose from 0.692 to 1.000 on the tuned-on set (all n=13 answerable: 11 tune + 2 inspected holdout) — not a blind test.
+- Evidence recall in the top 6 results (does the retrieved text contain the answer?) rose from 69% to 100% on the 13 answerable test questions I tuned on, not a blind test.
 - Runs locally and fits inside a 512 MiB free-tier container (peaks around 250 MiB in a CI load test with the LLM mocked) by switching from PyTorch to Chroma's built-in ONNX embeddings with no ranking loss on the 20-question eval.
 - Evaluation scripts drive every major choice, keeping what helped and documenting rejected experiments alongside their latency and memory costs.
 - Hardened for public sharing with fail-closed API-key auth, proxy-aware rate limits, strict CSP headers, a hashed Linux lockfile, and CI memory and secret checks.
 
-More live views: [first load](docs/screenshots/06-live-first-load.png) · [mobile chat (375 px)](docs/screenshots/08-live-mobile-answer.png) · [mobile drawer (375 px)](docs/screenshots/09-live-mobile-drawer.png)
+More live views: [answer with sources](docs/screenshots/07b-live-answer-sources.png) · [first load](docs/screenshots/06-live-first-load.png) · [mobile chat](docs/screenshots/08-live-mobile-answer.png) · [mobile drawer](docs/screenshots/09-live-mobile-drawer.png)
 
 ---
 
