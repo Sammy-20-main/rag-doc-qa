@@ -209,24 +209,40 @@ def test_path_traversal_filenames_rejected(client, bad_name):
 
 
 def test_secrets_and_auth_headers_never_logged(client, caplog):
+    sample_question = "Sensitive question text 987654"
+    bad_key = "wrong-admin-key-xyzzy"
     with caplog.at_level(logging.INFO, logger="rag_api"):
-        client.post(
+        r_up = client.post(
             "/upload",
             headers={"X-API-Key": ADMIN_SECRET, "Authorization": AUTH_SECRET},
             files={"file": ("ok.pdf", SAMPLE_PDF, "application/pdf")},
         )
-        client.post(
+        r_bad = client.post(
+            "/upload",
+            headers={"X-API-Key": bad_key, "Authorization": AUTH_SECRET},
+            files={"file": ("bad.pdf", SAMPLE_PDF, "application/pdf")},
+        )
+        r_chat = client.post(
             "/chat",
             headers={"Authorization": AUTH_SECRET},
-            json={"question": "Safe question to log"},
+            json={"question": sample_question},
         )
+    assert r_up.status_code == 200
+    assert r_bad.status_code == 401
+    assert r_chat.status_code == 200
     all_logs = caplog.text
     assert ADMIN_SECRET not in all_logs
     assert GROQ_SECRET not in all_logs
     assert AUTH_SECRET not in all_logs
+    assert bad_key not in all_logs
+    assert sample_question not in all_logs
     assert "X-API-Key" not in all_logs
     assert "Authorization" not in all_logs
-    assert "Safe question to log" in all_logs
+    assert f"q_len={len(sample_question)}" in all_logs
+    assert "ip=" in all_logs
+    assert "status=200" in all_logs
+    assert "status=401" in all_logs
+    assert "ms=" in all_logs
 
 
 def test_cors_has_no_wildcard():

@@ -136,7 +136,7 @@ Held-out narrative story evaluation (`after` bundles Exp 1 reading-order/dedupe 
 - **Rate limiting & quota protection:** Sliding-window per-IP limits (10/min, 40/day) plus a SQLite-persisted global daily budget (30/day default, `Retry-After` on 429, in-memory fallback with `WARNING` log if unwritable). On Render Free's ephemeral disk, **per-day demo limits reset when the free host sleeps**.
 - **Proxy-aware IP extraction:** `TRUSTED_PROXY_COUNT` defaults to 0 (ignores `X-Forwarded-For` to prevent spoofing); set to 3 on Render (verified empirically via `/admin/debug/ip`: client → Cloudflare edge → Render LB, [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 - **Upload & PDF hardening:** `%PDF` magic bytes check, 20 MB cap (413), page/text/chunk/document/storage limits, and strict filename sanitization rejecting path traversal.
-- **Safe logging, CORS & CSP:** Never logs `Authorization`, `X-API-Key`, or secrets; wildcard CORS `*` stripped; strict CSP and security headers in [frontend/public/_headers](frontend/public/_headers) verified by `frontend/e2e/csp.spec.js`.
+- **Safe logging, CORS & CSP:** Logs request metadata only (method, path, status, timing, client IP for rate limiting, and question length on `/chat`) — never request bodies, question text, or `Authorization`/`X-API-Key` headers (Render retains runtime logs per its own policy); wildcard CORS `*` stripped; strict CSP and security headers in [frontend/public/_headers](frontend/public/_headers) verified by `frontend/e2e/csp.spec.js`.
 - **Supply chain:** Reproducible Linux image installs from [requirements-onnx-lock.txt](requirements-onnx-lock.txt) with `--require-hashes`, non-root `appuser` (UID 1000), and full-history `gitleaks` scanning on every CI push.
 
 ---

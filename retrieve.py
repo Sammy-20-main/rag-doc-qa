@@ -64,7 +64,7 @@ def _split_comparison_query(question: str) -> list[str]:
         subs = [s.strip() for s in parsed if isinstance(s, str) and s.strip()]
         return subs[:3] if len(subs) >= 2 else []
     except Exception as exc:
-        # Never fail a user request or leak secrets if the splitter hits 429 or errors.
+        # Never fail a user request or leak secrets on splitter errors (e.g., 429 or invalid JSON).
         logger.warning("Comparison decomposition fallback (%s).", type(exc).__name__)
         return []
 

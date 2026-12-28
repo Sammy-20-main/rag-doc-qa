@@ -10,6 +10,12 @@ Please report security issues **privately** using GitHub Security Advisories:
 
 ---
 
+## Logging & Privacy
+
+The FastAPI backend logs **request metadata only**: HTTP method, path, status code, response timing (`ms`), client IP (used for rate limiting), and question length (`q_len`) on `POST /chat`. It **never** logs request bodies, question text, or the `Authorization` / `X-API-Key` headers. Note that hosting providers (Render) retain emitted runtime logs per their own retention policy.
+
+---
+
 ## Known Advisories
 
 Last reviewed: 2026-12-27 UTC; the maintainer rechecks monthly.

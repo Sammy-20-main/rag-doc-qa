@@ -76,7 +76,7 @@
   - Constant-time `X-API-Key` auth (`hmac.compare_digest`) on `POST /upload` and `DELETE /documents/{file}`; fails closed (`403`) when `ADMIN_API_KEY` unset or `DEMO_MODE=true`; `401` on bad/missing key.
   - Thread-safe sliding-window `ChatRateLimiter`: per-IP (`10/min`, `40/day`) and global daily budget (updated to `30/day`) returning `429` JSON + `Retry-After`. Groq `RateLimitError` maps to friendly `429`.
   - PDF validation: `%PDF` magic bytes, `MAX_PDF_PAGES=100`, `MAX_EXTRACTED_CHARS=300000`, `MAX_CHUNKS_PER_FILE=500`, `MAX_DOCUMENTS=10`, `MAX_TOTAL_STORAGE_MB=50`, strict filename sanitization.
-  - Safe logging middleware (never logs `Authorization`, `X-API-Key`, or secrets); CORS strips `*` wildcard and exposes `Retry-After`.
+  - Safe logging middleware (logs request metadata only: method, path, status, timing, client IP, and `q_len` on `/chat`; never request bodies, question text, or `Authorization`/`X-API-Key` headers; Render retains logs per its own policy); CORS strips `*` wildcard and exposes `Retry-After`.
   - Frontend reads `/status`, hides upload/delete and shows `"Read-only demo"` + remaining quota when disabled, displays friendly `429` + `Retry-After`, optional `X-API-Key` kept in React state only.
   - Audits: `npm audit` `0` vulnerabilities; `pip-audit` fixed for `pip` (`26.0.1 → 26.3.1`).
 
@@ -138,6 +138,7 @@
   - **Step 5 (held-out `n=11` × 3 runs, `--judge`, `2` cached splitter calls):** Triggered `[6, 7]`. Answerable (`n=8`): `chunk_hit` `6/8 → 6/8`, `page_hit` `6/8 → 6/8`, judge `18/24 → 19/24` (`Q7: 0/3 → 1/3`, `0` regressions). Unanswerable (`n=3`): `9/9 → 9/9`.
   - **Step 6:** Wrote `docs/FINDINGS.md` (zero booklet quotes), updated `README.md` and `docs/NUMBERS.md` (zero `[TODO]`s left in README).
 
+- [2026-12-28 UTC] **Logging privacy & comment cleanup:** Removed question text from `POST /chat` logs (`app.py` now logs `q_len`, method, path, status, `ms`, and client IP only; Render retains logs per its own policy); expanded `test_secrets_and_auth_headers_never_logged` across `/chat`, `/upload`, and failed-auth requests; tightened `generate.py:7` and `retrieve.py:67` comments and updated `README.md` / `SECURITY.md`.
 - [2026-12-28] **Final public-release prep:** Redacted research-paper `answer` text from `eval/results_baseline.json` and `eval/results_final.json`, paraphrased `eval/questions.json` row 12 `expected_answer`, rewrote history with `git filter-repo` to remove the old email and unredacted eval blobs, added 3-hop RFC 5737 proxy unit test, and audited claims across `README.md`, `docs/FINDINGS.md`, and `docs/NUMBERS.md`. *(Earlier quoted commit hashes removed because history was rewritten.)*
 
 ## In Progress

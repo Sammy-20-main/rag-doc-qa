@@ -4,7 +4,7 @@ from groq import Groq
 import config
 
 # System prompt constrains the LLM to retrieved facts, enforces exact entity/version
-# matching (fixes MySQL vs PostgreSQL hallucinations), and cites file + page only.
+# matching (targets MySQL vs PostgreSQL mismatches; Q19 still leads with the other entity's metric), and cites file + page only.
 SYSTEM_PROMPT = (
     "You are a helpful document Q&A assistant. Answer the user's question using ONLY "
     "the provided context excerpts.\n"

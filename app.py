@@ -84,10 +84,19 @@ app.add_middleware(
 
 @app.middleware("http")
 async def safe_request_log(request: Request, call_next):
-    """Log method, path, IP, and status — NEVER Authorization, X-API-Key, or secrets."""
+    """Log request metadata only (method, path, status, timing, client IP) — never bodies, question text, or auth headers."""
     client_ip = get_client_ip(request)
+    t0 = time.perf_counter()
     response = await call_next(request)
-    logger.info("%s %s ip=%s status=%s", request.method, request.url.path, client_ip, response.status_code)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    logger.info(
+        "%s %s ip=%s status=%s ms=%.1f",
+        request.method,
+        request.url.path,
+        client_ip,
+        response.status_code,
+        elapsed_ms,
+    )
     return response
 
 
@@ -166,7 +175,7 @@ def chat(req: ChatRequest, request: Request):
             headers={"Retry-After": str(retry_after)},
         )
 
-    logger.info("chat question=%r file=%s", question[:200], req.file or "ALL")
+    logger.info("chat q_len=%d", len(question))
     top_k = req.k if req.k is not None else config.TOP_K
     try:
         chunks = retrieve_chunks(question, top_k=top_k, source_file=req.file)
