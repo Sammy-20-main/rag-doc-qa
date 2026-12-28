@@ -4,18 +4,19 @@
 
 Upload PDFs, ask questions, and get grounded answers with clickable page citations. Built with **FastAPI**, **ChromaDB** (`cosine`), local **`all-MiniLM-L6-v2`** embeddings (dual **PyTorch / ONNX** backend), **Groq** generation (`openai/gpt-oss-120b`), and a **React + Vite** UI with zero component libraries.
 
-![Answer with expandable sources tray and clickable citation chips](docs/screenshots/02-answer-sources.png)
+> **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) — read-only synthetic handbook demo; free-tier server may take ~30 s to wake after idle (see [Demo Notes](#demo-notes)).
+
+![Live answer on the synthetic handbook with expandable sources tray and clickable citation chip](docs/screenshots/07-live-answer.png)
 
 ## Highlights
 
 - Grounded answers cite exact file names and page numbers as clickable chips that open and highlight the supporting excerpt.
-- Runs locally and fits inside a 512 MiB free-tier container by switching from PyTorch to Chroma's built-in ONNX embeddings with no ranking loss on the 20-question eval.
+- Chunk-level recall@6 rose from 0.692 to 1.000 on the tuned-on set (all n=13 answerable: 11 tune + 2 inspected holdout) — not a blind test.
+- Runs locally and fits inside a 512 MiB free-tier container (peaks around 250 MiB in a CI load test with the LLM mocked) by switching from PyTorch to Chroma's built-in ONNX embeddings with no ranking loss on the 20-question eval.
 - Evaluation scripts drive every major choice, keeping what helped and documenting rejected experiments alongside their latency and memory costs.
 - Hardened for public sharing with fail-closed API-key auth, proxy-aware rate limits, strict CSP headers, a hashed Linux lockfile, and CI memory and secret checks.
 
-> **Live Demo:** [https://rag-doc-qa.pages.dev](https://rag-doc-qa.pages.dev) — read-only synthetic handbook demo; free-tier server may take ~30 s to wake after idle (see [Demo Notes](#demo-notes)).
-
-More views: [empty state](docs/screenshots/01-empty-state.png) · [mobile chat](docs/screenshots/03-mobile-chat.png) · [mobile drawer](docs/screenshots/04-mobile-drawer.png) · [read-only demo mode](docs/screenshots/05-demo-mode-readonly.png) · [live first load](docs/screenshots/06-live-first-load.png) · [live answer](docs/screenshots/07-live-answer.png)
+More live views: [first load](docs/screenshots/06-live-first-load.png) · [mobile chat (375 px)](docs/screenshots/08-live-mobile-answer.png) · [mobile drawer (375 px)](docs/screenshots/09-live-mobile-drawer.png)
 
 ---
 
@@ -44,7 +45,7 @@ flowchart LR
 ## Demo Notes
 
 - **Scope & config:** The live demo runs in `DEMO_MODE=true` using the **synthetic handbook only** (`demo_docs/RAG_Test_Document.pdf`) with **comparison decomposition disabled** (`DECOMPOSE_COMPARISONS=false` in [render.yaml](render.yaml)) to conserve free-tier Groq quota.
-- **Cold starts:** Render Free sleeps after about 15 min idle. On one measurement date (2026-12-27, ~18.5 min idle), the first `GET /status` took 29.661 s and the first `POST /chat` right after wake took 6.792 s (warm `/status`: 0.564 s — [docs/NUMBERS.md](docs/NUMBERS.md)). The UI shows a `"Waking up the free server…"` banner after 3 s and retries automatically on network errors.
+- **Cold starts:** Render Free sleeps after about 15 min idle. On one measurement (`2026-12-26T22:01Z` / `2026-12-26 UTC`, ~18.5 min idle), the first `GET /status` took 29.661 s and the first `POST /chat` right after wake took 6.792 s (warm `/status`: 0.564 s — [docs/NUMBERS.md](docs/NUMBERS.md)). The UI shows a `"Waking up the free server…"` banner after 3 s and retries automatically on network errors.
 - **Daily limits:** Per-day demo limits (30 global / 40 per-IP / 10 per min) are stored in `/tmp/rate_limit.db` on ephemeral disk, so **per-day demo limits reset when the free host sleeps**.
 
 ---
@@ -73,7 +74,12 @@ Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/quest
 
 ## Results
 
-### Tuned-On Split (`tune`, n=16: 11 answerable / 5 unanswerable)
+All n=13 answerable questions below (11 `tune` + 2 inspected `holdout`) are from the **tuned-on set — not a blind test**: `answer_pass` improved **9/13 → 12/13** (+3 flips, 0 regressions), `unanswerable_pass` stayed **6/7**, and `chunk_hit@6` rose **0.692 → 1.000** (mean retrieval 24.9 ms; `avg_total_ms` 6,664.1 ms, **retrieval + generation only, excludes judge time** — single live post-wake `POST /chat` took 6.792 s on `2026-12-26 UTC`).
+Per-document breakdown: technical paper (n=10) `chunk@6` 7/7, `answer_pass` 7/7, `unanswerable_pass` 2/3; synthetic handbook (n=10) `chunk@6` 6/6, `answer_pass` 5/6, `unanswerable_pass` 4/4.
+Held-out narrative story evaluation (`after` bundles Exp 1 reading-order/dedupe + comparison decomposition, n=11 × 3 runs, cached splitter): **no regressions, no meaningful gain** (answerable 18/24 → 19/24, `chunk_hit` 6/8 → 6/8; unanswerable 9/9 → 9/9; [docs/FINDINGS.md](docs/FINDINGS.md)).
+
+<details>
+<summary>Show tuned-on split table (<code>tune</code>, n=16: 11 answerable / 5 unanswerable)</summary>
 
 | Run | `chunk_hit@4` | `chunk_hit@6` | `hit_rate@6` | `chunk_hit@8` | `avg_retrieval_ms` | `answer_pass` | `unanswerable_pass` | Source |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -82,16 +88,18 @@ Evaluation used a frozen 20-question benchmark ([eval/questions.json](eval/quest
 | + 800/160 chunks | 0.636 | **1.000** (11/11) | 0.909 | **1.000** | 23.4 | — | — | [results_step3_c800.json](eval/results_step3_c800.json) |
 | **Final (800/160, k=6, hardened prompt)** | 0.636 | **1.000** (11/11) | 0.909 | **1.000** | 25.3 | **10/11** | **4/5** | [results_final.json](eval/results_final.json) |
 
-### Holdout Split (`holdout`, n=4: 2 answerable / 2 unanswerable)
+</details>
+
+<details>
+<summary>Show holdout split table (<code>holdout</code>, n=4: 2 answerable / 2 unanswerable — inspected during selection, not blind)</summary>
 
 | Run | `hit_rate@1` | `chunk_hit@4` | `chunk_hit@6` | `hit_rate@6` | `avg_retrieval_ms` | `answer_pass` | `unanswerable_pass` | Source |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | Baseline (500/100, k=4) | 0.500 | 0.500 (1/2) | 0.500 (1/2) | 1.000 | 26.7 | 2/2 | 2/2 | [results_baseline.json](eval/results_baseline.json), [results_baseline_v2.json](eval/results_baseline_v2.json) |
 | **Final (800/160, k=6, hardened prompt)** | **1.000** | **1.000** | **1.000** (2/2) | **1.000** | 23.0 | **2/2** | **2/2** | [results_final.json](eval/results_final.json) |
 
-Combined (n=20): `answer_pass` improved **9/13 → 12/13 (tuned-on set, n=13 answerable)** (+3 flips, 0 regressions), `unanswerable_pass` stayed 6/7, `chunk_hit@6` rose **0.692 → 1.000 (tuned-on set, n=13 answerable)**, and mean retrieval latency was 24.9 ms. In `eval/results_final.json`, `avg_total_ms` is 6,664.1 ms — this measures **retrieval + generation only (excludes judge time)**; for comparison, the single measured live post-wake `POST /chat` took 6.792 s (n=1, 2026-12-27, [docs/NUMBERS.md](docs/NUMBERS.md)). Per-document breakdown: technical paper (n=10) `chunk@6` 7/7, `answer_pass` 7/7, `unanswerable_pass` 2/3; synthetic handbook (n=10) `chunk@6` 6/6, `answer_pass` 5/6, `unanswerable_pass` 4/4.
+</details>
 
-- **Held-out narrative story evaluation (`after` config bundles Exp 1 reading-order/dedupe + comparison decomposition, n=11 × 3 runs, cached splitter):** **No regressions, no meaningful gain.** Answerable (n=8): `chunk_hit` 6/8 → 6/8, `page_hit` 6/8 → 6/8, judge runs 18/24 → 19/24 (Q7: 0/3 → 1/3); unanswerable (n=3): 9/9 → 9/9. Triggered only on Q6 and Q7 (2 splitter calls). Full write-up: [docs/FINDINGS.md](docs/FINDINGS.md).
 - *Redaction note:* Third-party research-paper `answer` text was redacted from [results_baseline.json](eval/results_baseline.json) and [results_final.json](eval/results_final.json), and row 12's `expected_answer` in [questions.json](eval/questions.json) was paraphrased; metrics, verdicts, pages, scores, and synthetic-handbook results remain complete.
 
 ---
@@ -114,10 +122,11 @@ Combined (n=20): `answer_pass` improved **9/13 → 12/13 (tuned-on set, n=13 ans
 - **Self-judging bias:** Evaluation uses `openai/gpt-oss-120b` as both generator and `temperature=0` judge ([eval.py](eval.py)), so judge pass rates may carry self-preference or shared blind-spot bias.
 - **Saturated factual eval for decomposition:** Step 4 ran after 800/160 already hit `chunk@6` = 1.000.
 - **Two strict-judge misses in `results_final.json`:** One unanswerable wrong-entity query still leads with the other entity's metric before stating the requested entity is absent; one 3-part query answered all three values but omitted a scope caveat ([docs/dev-notes/TASKS.md](docs/dev-notes/TASKS.md)).
+- **No OCR (scanned/image-only PDFs rejected):** Extraction uses `pypdf` text only; uploading a PDF with no selectable text returns HTTP 400 (`"PDF contains no selectable text (empty or scanned)."`).
 - **Narrative PDFs & illustrations:** Text extraction ignores embedded illustrations, untagged dialogue complicates speaker attribution, and two held-out narrative queries still missed target chunks ([docs/FINDINGS.md](docs/FINDINGS.md)).
 - **Single shared document library:** No per-user accounts or isolated collections.
-- **Free-tier hosting tradeoffs:** Render Free sleeps after ~15 min idle (measured cold start about 30 s on 2026-12-27, not a guaranteed latency) and uses ephemeral disk (`/tmp/rate_limit.db` resets per-day demo limits when the free host sleeps).
-- **Transitive dependency advisories (no upstream fix yet):** `chromadb 1.5.9` and `orjson 3.13.0` are at their latest PyPI releases with open advisories (20 Dependabot alerts / 8 distinct CVEs; `npm audit` and `requirements-dev.txt` have 0). See [SECURITY.md](SECURITY.md) for reachability evidence, caveats, and private reporting.
+- **Free-tier hosting tradeoffs:** Render Free sleeps after ~15 min idle (measured cold start about 30 s on `2026-12-26 UTC`, not a guaranteed latency) and uses ephemeral disk (`/tmp/rate_limit.db` resets per-day demo limits when the free host sleeps).
+- **Transitive dependency advisories (no upstream fix yet):** `chromadb 1.5.9` and `orjson 3.13.0` are at their latest PyPI releases with advisories (20 Dependabot alerts / 8 distinct CVEs: 16 `chromadb` dismissed as `not_used`, 4 `orjson` open; `npm audit` and `requirements-dev.txt` have 0). See [SECURITY.md](SECURITY.md) for reachability evidence, caveats, and private reporting.
 
 ---
 
@@ -184,7 +193,7 @@ cd frontend
 npm run test:e2e
 ```
 
-Latest green CI run ([run 52175627043](https://github.com/Sammy-20-main/rag-doc-qa/actions/runs/52175627043)) — **all three jobs pass**: `gitleaks` (9 s), `pytest` (48/48 in 6.76 s), and `docker-512m` (1m54s; 249.4 MiB image, `PORT=10000` single worker at 196 MiB, 299.1 ms warm-up, 251.4 MiB kernel `memory.peak` under a 512 MiB cap, `OOMKilled=false`). Full table: [docs/NUMBERS.md](docs/NUMBERS.md).
+[![CI & 512 MB Container Validation](https://github.com/Sammy-20-main/rag-doc-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/Sammy-20-main/rag-doc-qa/actions/workflows/ci.yml) See the [GitHub Actions CI page](https://github.com/Sammy-20-main/rag-doc-qa/actions/workflows/ci.yml) for current job status — all three jobs (`gitleaks`, `pytest`, and offline `docker-512m`) run on every push to `main`. Run-specific metrics (labelled with run ID and UTC date): [docs/NUMBERS.md](docs/NUMBERS.md).
 
 ---
 
@@ -202,6 +211,7 @@ frontend/                         React + Vite UI, plain CSS tokens, CSP _header
 scripts/                          build_demo_index.py, set_urls.py, smoke_live.py
 tests/                            48 mocked pytest checks (security, warm-up, backend, decompose, URLs)
 docs/                             DEPLOYMENT.md, DEPLOY_WALKTHROUGH.md, FINDINGS.md, NUMBERS.md, screenshots/, dev-notes/
+SECURITY.md                       Private reporting policy & Dependabot reachability triage
 Dockerfile, render.yaml           Production ONNX Docker image & Render Blueprint
 requirements-*.txt                Split torch, onnx, dev, and hashed Linux ONNX lockfile
 .github/workflows/ci.yml          gitleaks + pytest + 512 MiB offline Docker CI
