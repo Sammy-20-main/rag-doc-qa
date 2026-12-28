@@ -92,7 +92,7 @@
   - **Runtime measurements (`DEMO_MODE=true`, mocked Groq):** PyTorch cold start `17.22 s`, idle RSS `539.8 MB`, peak RSS `571.3 MB`, avg mocked `/chat` `57.9 ms` (`28.9 ms` retrieval). Disk: `venv/` `1390.9 MB`, `chroma_db/` `4.9 MB`, `frontend/node_modules/` `79.6 MB`.
   - **ONNX evaluation (`chromadb` built-in `ONNXMiniLM_L6_V2`):** model+Chroma cold load `0.58 s`, idle RSS `219.0 MB` (`-59%`), query peak RSS `235.2 MB`, avg retrieval `26.9 ms`, cache `166.4 MB` (`~87 MB` without `.tar.gz`). **20-Q parity (ALL-pages metric):** exact rounded parity across all `k` (`hit@1=0.462`, `hit@6=0.923`, `chunk@6=1.000`, `0/20` rank/hit diffs, raw float32 max diff `1.51e-07`).
   - **Hosting:** Recommended **Render Free** (`512 MB`, Docker, no card) + **Cloudflare Pages Free** (unlimited static bandwidth, commercial OK, no card). New Hugging Face Docker Spaces require PRO (`$9/mo`).
-  - Fixed `/status` `daily_remaining` to return `min(global_remaining, per_ip_daily_remaining)`; re-captured `docs/screenshots/05-demo-mode-readonly.png`.
+  - Fixed `/status` `daily_remaining` to return `min(global_remaining, per_ip_daily_remaining)`; re-captured `docs/screenshots/05-demo-mode-readonly.png` (UI test fixture).
   - Demo redistribution audit: only synthetic `RAG_Test_Document.pdf` belongs in `demo_docs/`.
 
 - [2026-12-26] **Embedding backend switch + CI 512m validation + `/admin/debug/ip` + Groq quota check:**
